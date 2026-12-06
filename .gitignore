@@ -1,0 +1,38 @@
+# User data and generated publications
+/workspace/
+/export/
+/previews/
+/reports/
+/test-results/
+/dist/
+/app/static/branding/*
+!/app/static/branding/.gitkeep
+
+# Installed dependencies and generated frontend assets
+.venv/
+node_modules/
+/.runtime/
+/app/static/vendor/
+
+# Tests and Python caches
+.pytest*/
+__pycache__/
+*.py[cod]
+.coverage
+htmlcov/
+
+# Local credentials and editor files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+/config.toml

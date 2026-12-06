@@ -1,0 +1,4 @@
+{% if config.profile_enabled %}<section class="profile-panel" aria-label="プロフィール">
+<div class="profile-avatar">{% if config.profile_avatar %}<img src="assets/{{ config.profile_avatar }}" alt="{{ config.profile_name or config.author }}のプロフィール画像">{% else %}<span>{{ (config.profile_name or config.author or 'AN')[:2] }}</span>{% endif %}</div>
+<div class="profile-content"><h2>{{ config.profile_name or config.author }}</h2>{% if config.profile_bio %}<p class="profile-bio">{{ config.profile_bio }}</p>{% endif %}
+<nav class="profile-links" aria-label="プロフィールリンク">{% for key,label in [('profile_github','GitHub'),('profile_x','X'),('profile_website','Webサイト'),('profile_rss','RSS')] %}{% if config[key] %}<a href="{{ config[key] }}" target="_blank" rel="noopener noreferrer">{{ label }}</a>{% endif %}{% endfor %}</nav></div></section>{% endif %}

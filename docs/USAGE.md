@@ -1,0 +1,129 @@
+# ArtifactNoise Engineering Journal
+
+ローカルで動作する技術日誌アプリケーションです。Markdown・画像・添付ファイルを管理し、静的HTMLと日本語PDFを生成できます。記事本文の編集・保存・出力に外部AIサービスは必要ありません。
+
+**MIT License** / Windowsで動作確認済み。
+
+## インストール（Windows）
+
+1. このリポジトリを取得するか、ソースZIPを展開します。
+2. Python **3.12以上**とNode.js **22.12以上**をインストールします。
+3. `python journal.py setup` を実行します。Python依存、JavaScript依存、PDF用Chromiumを導入し、フロントエンドをビルドします。
+4. `python journal.py` で起動します。ブラウザーで <http://127.0.0.1:8765> が開きます。
+5. 終了するときは `python journal.py stop` を実行します。
+
+初回導入にはインターネット接続が必要です。通常の編集・画像貼付・HTML/PDF出力はオフラインで動きます。SSH/GitHub送信・公開URL確認は利用者が実行したときだけ通信します。
+
+配布物には記事・画像・個人設定・認証情報・ビルド済みライブラリを含めません。初回起動時の記事一覧は空です。記事テンプレートは本文の見出しだけを持つひな形で、サンプル記事の自動作成はしません。
+
+## Pythonからの実行
+
+```powershell
+python journal.py setup          # 初回導入・依存の更新
+python journal.py                # 起動（仮想環境を自動使用）
+python journal.py start --no-browser  # ブラウザーを開かず起動
+python journal.py status         # 起動状態を確認
+python journal.py stop           # 停止
+python journal.py build          # フロントエンド再ビルド
+python journal.py test           # テスト
+python journal.py package        # 公開用ソースZIPを作成
+```
+
+プロジェクトフォルダーで実行してください。Windowsでは `python` の代わりに `py -3` も使用できます。仮想環境を手動で有効化する必要はありません。セットアップ・起動・停止用のバッチファイルはありません。
+
+操作の入口はPythonに統一しています。Markdown変換とフロントエンドのビルドには内部でNode.jsを使用するため、Node.jsのインストールは引き続き必要です。Node.jsを別途起動しておく必要はありません。
+
+## 主な機能
+
+- Markdown編集、分割プレビュー、検索、自動保存、保存履歴、ゴミ箱・復元。
+- クリップボードやドラッグ&ドロップからの画像取込、画像・添付の管理。
+- AI回答・実測・仮説・検証予定・失敗・参考資料の分類と、出所・検証状態の記録。
+- 数式・Mermaid、静的HTML、日本語PDF、記事一覧ページの出力。
+- ロゴ、ヘッダー、説明文、プロフィール、色などの設定。
+- SSH/SFTPとGitHubへの記事アップロード。原本用とHTML用は別々の非公開リポジトリへ保存し、個別または両方を送信可能。
+- SEO設定、Canonical・Slug、英語概要、JSON-LD、Dataset、画像説明、OGP。
+- 公開用Markdown・JSON、サイトマップ、RSS/Atom、引用情報、SEO診断と公開URL確認。
+
+## 最初の記事を書く
+
+1. 「新規記事」でタイトルとテンプレートを選びます。
+2. Markdownを入力します。画像はCtrl+Vで貼り付けられます。
+3. AI回答を区別したい場合は「AI回答貼付」を使います。自動でAIかどうかを判定する機能ではありません。
+4. Ctrl+Sで保存します。通常は変更から5秒後にも自動保存されます。
+5. 「画像・添付」で公開する添付だけを「公開対象」にします。
+6. 「文書情報・出力設定」「SEO・公開設定」で必要な情報を指定します。
+7. HTML/PDFを出力します。公開する記事は状態を「公開」にして再出力し、「アップロード」で対象を確認します。
+
+非公開添付とAIプロンプトは既定で公開成果物から除外します。ただし本文へ直接書いた情報は本文として扱います。GitHubの原本モードには非公開添付やAIプロンプトも含まれます。原本用・HTML用ともPrivateであることを送信前に検査します。
+
+## データと設定
+
+| 場所 | 内容 | Git管理 |
+|---|---|---|
+| `app/`, `frontend/`, `scripts/` | プログラムのソース | 対象 |
+| `app/article_templates/` | 空の本文ひな形 | 対象 |
+| `workspace/` | 記事、添付、履歴、ゴミ箱、個人設定、接続先設定 | 除外 |
+| `app/static/branding/` | 取り込んだロゴ・プロフィール画像 | 除外 |
+| `export/` | HTML/PDF・検索用成果物 | 除外 |
+| `reports/`, `test-results/` | 診断・試験の生成物 | 除外 |
+| `.venv/`, `node_modules/`, `.runtime/` | インストール済み依存、ブラウザー、ログ | 除外 |
+| `app/static/vendor/` | ビルド生成物 | 除外 |
+| `config.example.toml` | 配布用の設定例 | 対象 |
+| `config.toml` | 任意のローカル設定 | 除外 |
+
+通常は画面の「設定」を使用します。設定ファイルを使う場合は `config.example.toml` を `config.toml` にコピーして編集します。未作成時はプログラムの初期値を使用します。画面から保存した設定は `workspace/settings.json` に入ります。
+
+別PCへの移行では新しいPCで `python journal.py setup` を実行し、必要な `workspace/` と取り込んだブランド画像を移してください。`.venv/` を別PCへコピーして使うことはできません。
+
+このアプリは単一PC・単一プロセスのローカル利用向けです。サーバー本体をインターネットへ公開する運用には対応しません。Web公開するのは生成した静的記事です。ポート使用中などの起動エラーは `.runtime/server.log` を確認してください。
+
+## 開発
+
+```powershell
+python journal.py build
+python journal.py test
+```
+
+Python依存は `requirements.lock.txt`、JavaScript依存は `package-lock.json` に固定しています。新しい環境では先に `python journal.py setup` を実行してください。試験は隔離した作業領域を使用しますが、スクリーンショット等を `test-results/` に生成します。
+
+主な編集箇所:
+
+- 一覧・編集画面: `app/templates/editor.html`, `app/static/css/editor.css`, `frontend/editor.js`
+- 公開記事: `app/templates/article.html`, `app/static/css/article.css`
+- 記事一覧の出力: `app/templates/catalog.html`, `app/static/css/catalog.css`
+- SEO: `app/services/seo/`, `frontend/seo.js`
+- アップロード: `app/services/publisher.py`, `app/services/upload_transports.py`, `frontend/publisher.js`
+
+JavaScriptを編集した後は `python journal.py build` が必要です。バックエンドの変更後はアプリを再起動します。
+
+## GitHubでプログラムを公開する
+
+**プログラム本体はPublic、記事原本はPrivate、公開HTMLはさらに別のPrivateリポジトリ**に分けます。[3リポジトリの設定手順](GITHUB_REPOSITORIES.md)を参照してください。
+
+アプリ内の「GitHubアップロード」は記事用です。プログラム自体を公開する場合は、このフォルダーをGitリポジトリとして登録します。`.gitignore` により記事・設定・画像・依存・生成物を除外します。初回コミット前に `git status` と差分を確認してください。
+
+データを含まないソースZIPは、次のコマンドで作れます。
+
+```powershell
+python journal.py package
+```
+
+`dist/ArtifactNoise_Engineering_Journal-1.0.0-source.zip` に、明示したソースファイルだけを格納します。ZIPの中身をGitHubへ登録する場合も、記事や個人設定を追加する必要はありません。
+
+## ドキュメント・制限
+
+- [開発仕様](SPECIFICATION.md)
+- [SEO追加仕様](SEO_SPECIFICATION.md)
+- [SEOの操作方法・実装範囲](SEO_IMPLEMENTATION.md)
+- [開発時の検証記録](ACCEPTANCE.md) — 記録中の試験画像・記事・PDFは配布物に含めません。
+
+IndexNow通知、検索管理API、対訳ページ管理などは拡張予定です。検索登録・順位・AI検索への採用は保証しません。Linuxでの実機検証は未実施です。詳細は実装範囲の文書を参照してください。
+
+## ライセンス
+
+本プログラムの独自コードは [MIT License](../LICENSE) で公開します。第三者ライブラリはそれぞれのライセンスに従います。
+
+- [JavaScript依存のライセンス一覧](licenses/THIRD_PARTY_LICENSES.md)
+- [Python依存のライセンス一覧](licenses/PYTHON_THIRD_PARTY_LICENSES.md)
+
+依存ライセンス原文はインストール・ビルド時に `app/static/vendor/licenses/` へ収集し、公開記事にも同梱します。利用者が作成する記事・画像・添付のライセンスは、このプログラムのMITライセンスとは別です。

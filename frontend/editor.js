@@ -1,0 +1,174 @@
+import {initPublisher} from './publisher.js';
+import {initSEO} from './seo.js';
+import {EditorView,keymap} from '@codemirror/view';
+import {EditorState,StateEffect,StateField} from '@codemirror/state';
+import {basicSetup} from 'codemirror';
+import {markdown} from '@codemirror/lang-markdown';
+import {indentWithTab} from '@codemirror/commands';
+import Split from 'split.js';
+
+const $=id=>document.getElementById(id);
+const assetPath=s=>s.split('/').map(encodeURIComponent).join('/');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let token,config,current,editor,dirty=false,change=0,session=0,previewTimer,saveTimer,saving=null,previewRunning=false,previewAgain=false,allArticles=[],visibleArticles=[],searchSerial=0;
+const addBookmark=StateEffect.define(), removeBookmark=StateEffect.define();
+const bookmarks=StateField.define({create:()=>new Map(),update(value,tr){const next=new Map([...value].map(([k,p])=>[k,tr.changes.mapPos(p)]));for(const e of tr.effects){if(e.is(addBookmark))next.set(e.value.id,e.value.pos);if(e.is(removeBookmark))next.delete(e.value);}return next;}});
+function toast(message,error=false){$('toast').textContent=message;$('toast').style.background=error?'#9b3341':'#17334a';$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,error?12000:6000);}
+async function api(path,options={}){const headers={'x-journal-token':token,...options.headers};if(options.body && !(options.body instanceof FormData)){headers['Content-Type']='application/json';options.body=JSON.stringify(options.body);}const r=await fetch('/api'+path,{...options,headers});if(!r.ok){let data=await r.json().catch(()=>({detail:r.statusText}));throw new Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail));}return r.json();}
+function action(id,fn){$(id).onclick=()=>Promise.resolve().then(fn).catch(e=>toast(e.message,true));}
+function dialog(title,html){$('modal-title').textContent=title;$('modal-body').innerHTML=html;$('modal').scrollTop=0;if(!$('modal').open)$('modal').showModal();}
+action('modal-close',()=>$('modal').close());
+function metadata(){return {...current.metadata,title:$('title').value,emoji:$('emoji').value,category:$('category').value,tags:$('tags').value.split(',').map(x=>x.trim()).filter(Boolean),status:$('status').value};}
+function draft(){if(current&&editor)localStorage.setItem('an-draft-'+current.metadata.id,JSON.stringify({markdown:editor.state.doc.toString(),metadata:metadata(),version:current.version}));}
+function changed(){dirty=true;change++;$('save-state').textContent='未保存';draft();clearTimeout(previewTimer);previewTimer=setTimeout(preview,400);clearTimeout(saveTimer);saveTimer=setTimeout(()=>save().catch(e=>toast(e.message,true)),config.autosave_seconds*1000);}
+async function save(){
+ if(saving){await saving;if(dirty)return save();return;}
+ if(!current||!dirty)return;
+ const captured=session,n=change,aid=current.metadata.id;
+ const payload={markdown:editor.state.doc.toString(),metadata:metadata(),version:current.version};
+ $('save-state').textContent='保存中…';
+ saving=api('/articles/'+aid,{method:'PUT',body:payload}).then(result=>{if(captured!==session)return;const pendingMeta=metadata();current=result;if(change!==n)current.metadata=pendingMeta;if(change===n){dirty=false;localStorage.removeItem('an-draft-'+aid);$('save-state').textContent='保存済み';}else{draft();$('save-state').textContent='未保存';}}).catch(e=>{$('save-state').textContent='保存失敗（本文はブラウザ内に退避）';throw e;}).finally(()=>saving=null);
+ return saving;
+}
+async function leave(){clearTimeout(saveTimer);if(dirty)await save();if(dirty)throw new Error('保存完了を待ってから切り替えてください');session++;current=null;editor?.destroy();editor=null;$('editor-screen').hidden=true;$('list-screen').hidden=false;await loadList();}
+async function loadList(){allArticles=await api('/articles');await filterList();}
+async function filterList(){
+ const seq=++searchSerial,q=$('search').value.toLowerCase(),cat=$('category-filter').value,tag=$('tag-filter').value,date=$('date-filter').value;
+ let rows=allArticles.filter(a=>(!cat||a.category.includes(cat))&&(!tag||a.tags.some(t=>t.includes(tag)))&&(!date||a.created_at.startsWith(date)));
+ if(q){rows=(await Promise.all(rows.map(async a=>{if((a.title+' '+a.tags.join(' ')).toLowerCase().includes(q))return a;const full=await api('/articles/'+a.id);return full.markdown.toLowerCase().includes(q)?a:null;}))).filter(Boolean);}
+ if(seq!==searchSerial)return;
+ visibleArticles=rows;
+ $('article-count').textContent=rows.length;
+ $('article-list').innerHTML=rows.length?rows.map(a=>`<article class="article-card"><div class="card-top"><span class="card-emoji">${esc(a.emoji)}</span><span class="pill">${a.status==='published'?'公開':'下書き'}</span></div><h3 tabindex="0" data-open="${a.id}">${esc(a.title)}</h3><div class="card-date">更新 ${esc(a.updated_at.slice(0,10))}　${esc(a.category)}</div><div class="muted">${a.tags.map(t=>'#'+esc(t)).join('　')}</div><div class="card-actions"><button data-open="${a.id}">編集</button><button data-duplicate="${a.id}">複製</button><button data-folder="${a.id}">フォルダー</button><button data-delete="${a.id}">削除</button><span class="spacer"></span><span class="card-date">${a.html_exists?'HTML ':''}${a.pdf_exists?'PDF':''}</span></div></article>`).join(''):'<div class="empty"><div style="font-size:40px">📝</div><h2>ここから、開発の記録を。</h2><p>「新規記事」から最初の技術日誌を作成してください。</p></div>';
+}
+$('article-list').addEventListener('click',e=>{const el=e.target.closest('[data-open],[data-duplicate],[data-folder],[data-delete]');if(!el)return;(async()=>{if(el.dataset.open)await open(el.dataset.open);if(el.dataset.duplicate){const a=await api('/articles/'+el.dataset.duplicate+'/duplicate',{method:'POST'});await open(a.metadata.id);}if(el.dataset.folder)await api('/articles/'+el.dataset.folder+'/open-folder',{method:'POST'});if(el.dataset.delete&&confirm('記事をローカルのゴミ箱へ移動します。出力済みHTML/PDFは残ります。続けますか？')){await api('/articles/'+el.dataset.delete,{method:'DELETE'});await loadList();}})().catch(e=>toast(e.message,true));});
+$('article-list').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.open)e.target.click();});
+for(const id of ['search','category-filter','tag-filter','date-filter'])$(id).oninput=()=>filterList().catch(e=>toast(e.message,true));
+action('new-article',async()=>{const templates=await api('/templates');const names={journal:'技術日誌',experiment:'実験・計測記録',hardware:'ハードウェア開発',software:'ソフトウェア開発'};dialog('新しい記事',`<label>タイトル<input id="new-title" value="無題の記事"></label><label>テンプレート<select id="new-template">${templates.map(t=>`<option value="${esc(t.id)}" ${t.id==='journal'?'selected':''}>${esc(names[t.id]||t.id)}</option>`).join('')}</select></label><button class="primary" id="create-confirm">記事を作成</button>`);action('create-confirm',async()=>{const a=await api('/articles',{method:'POST',body:{title:$('new-title').value,template:$('new-template').value}});$('modal').close();await open(a.metadata.id);});});
+async function open(aid){
+ if(current)await leave();
+ current=await api('/articles/'+aid);session++;dirty=false;change=0;
+ const recovery=localStorage.getItem('an-draft-'+aid);
+ if(recovery&&confirm('未保存の本文がブラウザ内にあります。復元しますか？')){const d=JSON.parse(recovery);current.markdown=d.markdown;current.metadata={...current.metadata,...d.metadata};if(d.version!==current.version)toast('保存先が更新されています。復元内容を確認してから保存してください。');dirty=true;}
+ for(const key of ['title','emoji','category','status'])$(key).value=current.metadata[key];$('tags').value=current.metadata.tags.join(', ');
+ $('list-screen').hidden=true;$('editor-screen').hidden=false;$('save-state').textContent=dirty?'未保存（復元）':'保存済み';
+ const commands=[{key:'Mod-s',run:()=>{save().catch(e=>toast(e.message,true));return true;}},{key:config.ai_shortcut,run:()=>{pasteAI().catch(e=>toast(e.message,true));return true;}},{key:config.preview_shortcut,run:()=>{setMode($('workbench').classList.contains('preview')?'split':'preview');return true;}},indentWithTab];
+ editor=new EditorView({state:EditorState.create({doc:current.markdown,extensions:[basicSetup,markdown(),bookmarks,keymap.of(commands),EditorView.lineWrapping,EditorView.updateListener.of(update=>{if(update.docChanged)changed();}),EditorView.domEventHandlers({paste(event){const files=[...event.clipboardData.items].filter(i=>i.kind==='file').map(i=>i.getAsFile()).filter(Boolean);if(files.length){event.preventDefault();upload(files).catch(e=>toast(e.message,true));return true;}return false;},drop(event,view){if(event.dataTransfer.files.length){event.preventDefault();const pos=view.posAtCoords({x:event.clientX,y:event.clientY});if(pos!==null)view.dispatch({selection:{anchor:pos}});upload([...event.dataTransfer.files]).catch(e=>toast(e.message,true));return true;}return false;}})]}),parent:$('editor')});
+ syncScroll();await preview();editor.focus();
+}
+async function preview(){
+ if(!current||!editor)return;
+ if(previewRunning){previewAgain=true;return;}
+ previewRunning=true;const stamp=session,n=change,aid=current.metadata.id;
+ try{
+  $('preview-status').textContent='更新中…';const result=await api('/articles/'+aid+'/preview',{method:'POST',body:{markdown:editor.state.doc.toString()}});
+  if(stamp!==session||n!==change){previewAgain=true;return;}
+  $('preview').innerHTML=result.html;
+  for(const img of $('preview').querySelectorAll('img')) img.src='/api/articles/'+aid+'/assets/'+img.getAttribute('src');
+  for(const a of $('preview').querySelectorAll('a')){const href=a.getAttribute('href')||'';if(href.startsWith('attachments/'))a.href='/api/articles/'+aid+'/assets/'+href;else if(href.startsWith('http')){a.target='_blank';a.rel='noopener noreferrer';}}
+  $('preview-toc').innerHTML=result.toc.map(t=>`<a href="#${t.id}">${esc(t.text)}</a>`).join('');
+  await window.renderArticle($('preview'));$('preview-status').textContent='最新';
+ }catch(e){$('preview-status').textContent='プレビューエラー';toast(e.message,true);}finally{previewRunning=false;if(previewAgain){previewAgain=false;setTimeout(preview,0);}}
+}
+let scrollGuard=false;
+function syncScroll(){for(const [from,to] of [[editor.scrollDOM,$('preview-scroll')],[$('preview-scroll'),editor.scrollDOM]])from.onscroll=()=>{if(scrollGuard)return;scrollGuard=true;const denominator=from.scrollHeight-from.clientHeight;if(denominator>0)to.scrollTop=from.scrollTop/denominator*(to.scrollHeight-to.clientHeight);requestAnimationFrame(()=>scrollGuard=false);};}
+function insert(text){const range=editor.state.selection.main;editor.dispatch({changes:{from:range.from,to:range.to,insert:text},selection:{anchor:range.from+text.length}});editor.focus();}
+function aiBlock(text){const marks=':'.repeat(Math.max(3,...[...text.matchAll(/^(:{3,})/gm)].map(m=>m[1].length+1)));return '\n'+marks+'ai ChatGPT {"status":"未検証"}\n'+text+'\n'+marks+'\n';}
+async function pasteAI(){const stamp=session;const text=await navigator.clipboard.readText();if(stamp!==session||!editor)return;insert(aiBlock(text));}
+action('ai-paste',pasteAI);action('ai-wrap',()=>insert(aiBlock(editor.state.sliceDoc(editor.state.selection.main.from,editor.state.selection.main.to))));
+action('insert-code',()=>insert('\n```python:example.py\n\n```\n'));
+$('classification').onchange=e=>{if(e.target.value)insert('\n:::'+e.target.value+'\n\n:::\n');e.target.value='';};
+action('ai-attributes',()=>{
+ const pos=editor.state.selection.main.from,line=editor.state.doc.lineAt(pos);let heading=line;
+ for(let n=line.number;n>=1;n--){const l=editor.state.doc.line(n);if(/^:{3,}ai(?:\s|$)/.test(l.text)){heading=l;break;}}
+ if(!/^:{3,}ai(?:\s|$)/.test(heading.text))throw new Error('AIコンテナ内にカーソルを置いてください');
+ const match=heading.text.match(/^(:{3,})ai\s*(.*)$/);let service=match[2],attrs={};const j=service.indexOf('{');if(j>=0){try{attrs=JSON.parse(service.slice(j));service=service.slice(0,j).trim();}catch{}}
+ dialog('AIの出所・検証情報',`<label>サービス名<input id="ai-service" value="${esc(service)}"></label><label>検証状態<select id="ai-status">${['未検証','一部検証済み','検証済み','誤り確認済み'].map(x=>`<option ${x===attrs.status?'selected':''}>${x}</option>`).join('')}</select></label>${[['model','モデル名'],['obtained_at','回答取得日時'],['prompt','質問・プロンプト'],['url','参照URL'],['verified_at','検証日'],['verification','検証内容']].map(([key,name])=>`<label>${name}<input id="ai-${key}" value="${esc(attrs[key]||'')}"></label>`).join('')}<p class="muted">AI由来の表示は、検証済みに変更しても残ります。</p><button id="ai-apply" class="primary">適用</button>`);
+ action('ai-apply',()=>{for(const key of ['status','model','obtained_at','prompt','url','verified_at','verification'])attrs[key]=$('ai-'+key).value;editor.dispatch({changes:{from:heading.from,to:heading.to,insert:match[1]+'ai '+$('ai-service').value+' '+JSON.stringify(attrs)}});$('modal').close();});
+});
+async function upload(files){
+ const stamp=session,aid=current.metadata.id,view=editor;const id=crypto.randomUUID();view.dispatch({effects:addBookmark.of({id,pos:view.state.selection.main.from})});let links=[];
+ try{for(const file of files){const form=new FormData();form.append('file',file);const image=file.type.startsWith('image/');const result=await api('/articles/'+aid+(image?'/images':'/attachments'),{method:'POST',body:form});links.push(image?'![]('+assetPath(result.path)+')':'['+file.name.replace(/[\[\]]/g,'')+']('+assetPath(result.path)+')');}if(stamp!==session||view!==editor){toast('ファイルは元の記事に保存しました。記事切替のため本文挿入は行いません。');return;}const pos=view.state.field(bookmarks).get(id);view.dispatch({changes:{from:pos,insert:'\n'+links.join('\n')+'\n'},effects:removeBookmark.of(id)});toast('ファイルを保存しました');}finally{if(editor===view)view.dispatch({effects:removeBookmark.of(id)});}
+}
+$('upload-input').onchange=()=>upload([...$('upload-input').files]).then(()=>{$('upload-input').value='';return showMedia();}).catch(e=>toast(e.message,true));
+async function showMedia(){
+ const [images,attachments]=await Promise.all([api('/articles/'+current.metadata.id+'/images'),api('/articles/'+current.metadata.id+'/attachments')]);
+ dialog('画像・添付ファイル',`<button id="add-files" class="primary">ファイルを追加</button><p class="muted">本文への挿入後、表示幅・キャプションはMarkdownで変更できます。未使用画像は自動削除されません。</p><div id="media-list">${[...images,...attachments].map(f=>`<div class="media-item">${f.width?`<a href="/api/articles/${current.metadata.id}/assets/${esc(f.path)}" target="_blank"><img src="/api/articles/${current.metadata.id}/assets/${esc(f.path)}"></a>`:'📎'}<div class="info"><strong>${esc(f.name)}</strong><p>${f.width?f.width+' × '+f.height+' px · ':''}${Math.ceil(f.size/1024)} KB · ${f.used?'使用中':'未使用'}</p><button data-insert="${esc(f.path)}" data-image="${!!f.width}">本文に挿入</button><button data-copy="${esc(f.path)}">リンクをコピー</button>${f.width?`<button data-size="${esc(f.path)}">表示幅・説明</button><button data-replace="${esc(f.path)}">差し替え</button>`:`<label class="check"><input type="checkbox" data-public="${esc(f.path)}" ${metadata().public_attachments.includes(f.path)?'checked':''}>公開対象</label>`}<button class="danger" data-remove="${esc(f.path)}" data-used="${f.used}">削除</button></div></div>`).join('')||'<p>まだファイルがありません。</p>'}</div>`);
+ action('add-files',()=>$('upload-input').click());
+ $('media-list').onclick=e=>{const el=e.target;(async()=>{if(el.dataset.insert){insert(el.dataset.image==='true'?'\n![]('+el.dataset.insert+')\n':'\n[添付ファイル]('+assetPath(el.dataset.insert)+')\n');$('modal').close();}if(el.dataset.copy){await navigator.clipboard.writeText(el.dataset.copy);toast('コピーしました');}if(el.dataset.replace){const old=el.dataset.replace;const input=document.createElement('input');input.type='file';input.accept='image/png,image/jpeg,image/webp';const stamp=session;input.onchange=async()=>{try{if(!input.files.length)return;const f=new FormData();f.append('file',input.files[0]);const result=await api('/articles/'+current.metadata.id+'/images',{method:'POST',body:f});if(stamp!==session)return;const text=editor.state.doc.toString().replaceAll(old,result.path);editor.dispatch({changes:{from:0,to:editor.state.doc.length,insert:text}});await save();await showMedia();toast('画像を差し替えました。元画像は未使用画像として残ります。');}catch(e){toast(e.message,true);}};input.click();}if(el.dataset.size){const width=prompt('表示幅（px）。原本は変更しません。','500');if(width===null)return;if(!/^\d{1,4}$/.test(width))throw new Error('1～9999の整数を指定してください');const caption=prompt('キャプション','')||'';insert('\n!['+caption.replace(/[\[\]]/g,'')+']('+el.dataset.size+' ='+width+'x)\n*'+caption+'*\n');$('modal').close();}if(el.dataset.public){const list=new Set(current.metadata.public_attachments);el.checked?list.add(el.dataset.public):list.delete(el.dataset.public);current.metadata.public_attachments=[...list];changed();}if(el.dataset.remove&&confirm((el.dataset.used==='true'?'使用中です。本文の画像やリンクが表示できなくなります。':'')+'削除しますか？')){await api('/articles/'+current.metadata.id+'/assets/'+el.dataset.remove+'?force=true',{method:'DELETE'});await showMedia();}})().catch(e=>toast(e.message,true));};
+}
+action('media',showMedia);
+action('history',async()=>{await save();const list=await api('/articles/'+current.metadata.id+'/backups');dialog('保存履歴から復元',list.map(name=>`<button data-restore="${esc(name)}">${esc(name)}</button>`).join('')||'<p>まだ履歴がありません。</p>');$('modal-body').onclick=e=>{if(!e.target.dataset.restore)return;(async()=>{if(!confirm('現在の記事をバックアップして、この履歴を復元しますか？'))return;const aid=current.metadata.id;await api('/articles/'+aid+'/restore/'+e.target.dataset.restore,{method:'POST',body:{version:current.version}});$('modal').close();$('modal-body').onclick=null;dirty=false;await open(aid);})().catch(e=>toast(e.message,true));};});
+action('document-settings',()=>{const m=metadata();dialog('文書情報・出力設定',`${[['author','著者'],['document_number','文書番号'],['revision','Revision'],['affiliation','所属'],['abstract','概要']].map(([k,l])=>`<label>${l}<input id="doc-${k}" value="${esc(m[k])}"></label>`).join('')}<label>PDFテンプレート<select id="doc-template">${[['journal','技術日誌'],['technical-report','技術報告書'],['research','論文・研究資料風']].map(([v,l])=>`<option value="${v}" ${m.pdf_template===v?'selected':''}>${l}</option>`).join('')}</select></label>${[['cover','表紙を付ける'],['landscape','A4横向き'],['publish_ai_details','AIプロンプト・参照URLを公開する']].map(([k,l])=>`<label class="check"><input type="checkbox" id="doc-${k}" ${m[k]?'checked':''}>${l}</label>`).join('')}<button id="doc-apply" class="primary">適用</button>`);action('doc-apply',()=>{for(const k of ['author','document_number','revision','affiliation','abstract'])current.metadata[k]=$('doc-'+k).value;for(const k of ['cover','landscape','publish_ai_details'])current.metadata[k]=$('doc-'+k).checked;current.metadata.pdf_template=$('doc-template').value;changed();$('modal').close();});});
+async function doExport(kind){await save();const plan=await api('/articles/'+current.metadata.id+'/export-plan');const aid=current.metadata.id;dialog('公開対象を確認',`<p>保存済みの同一リビジョンから${kind==='all'?'HTML・PDF':kind.toUpperCase()}を生成します。</p><pre class="export-files">${esc(plan.files.join('\n')||'画像・添付なし')}</pre>${plan.excluded.length?'<p class="danger">非公開の添付（出力から除外）</p><pre class="export-files">'+esc(plan.excluded.join('\n'))+'</pre>':''}<p class="muted">既存の公開フォルダーを今回の出力で更新します。HTMLのみの場合、古いPDFは残しません。</p><button id="export-confirm" class="primary">生成する</button>`);action('export-confirm',async()=>{$('export-confirm').disabled=true;$('export-confirm').textContent='生成中…';try{const result=await api('/articles/'+aid+'/export/'+kind,{method:'POST',body:{version:plan.version}});dialog('出力が完了しました',`<p>export/${esc(aid)}/ に保存しました。</p><a href="${result.html}" target="_blank">HTMLを開く</a>${result.pdf?'<a href="'+result.pdf+'" target="_blank">PDFを開く</a>':''}`);}catch(e){$('export-confirm').disabled=false;$('export-confirm').textContent='再試行';throw e;}});}
+for(const kind of ['html','pdf','all'])action('export-'+kind,()=>doExport(kind));
+action('copy-link',async()=>{const url=current.metadata.seo?.canonical||(config.base_url?config.base_url.replace(/\/$/,'')+'/':location.origin+'/export/')+(config.base_url?(current.metadata.seo?.slug||current.metadata.id)+'/':current.metadata.id+'/index.html');await navigator.clipboard.writeText(url);toast('公開リンクをコピーしました');});
+action('settings',()=>{
+ dialog('設定',`<label>ロゴ画像</label><div class="logo-settings"><div id="logo-preview" class="logo-preview"></div><div><button id="logo-browse">参照して取り込む…</button> <button id="logo-reset">AN表示に戻す</button><p class="muted">PNG・JPEG・WebP／10MB以下。画像をアプリ内にコピーします。</p><p id="logo-status" role="status"></p></div></div><input id="logo-file" type="file" accept="image/png,image/jpeg,image/webp" hidden><input id="setting-logo" type="hidden" value="${esc(config.logo)}">${[['company','法人名'],['subtitle','サブタイトル（空欄で非表示）'],['intro_eyebrow','記事一覧：英字見出し（空欄で非表示）'],['intro_title','記事一覧：メイン見出し（空欄で非表示）'],['intro_description','記事一覧：説明文（空欄で非表示）'],['author','既定の著者'],['accent','アクセントカラー'],['base_url','公開先ベースURL'],['back_url','記事一覧への戻りURL'],['port','ポート（再起動後に反映）'],['autosave_seconds','自動保存（秒）'],['max_upload_mb','ファイル上限（MB）'],['ai_shortcut','AI貼付ショートカット'],['preview_shortcut','プレビュー切替ショートカット']].map(([k,l])=>`<label>${l}<input id="setting-${k}" value="${esc(config[k])}"></label>`).join('')}<button id="settings-save" class="primary">設定を保存</button>`);
+ const previewLogo=()=>{$('logo-preview').innerHTML=$('setting-logo').value?`<img src="/static/branding/${encodeURIComponent($('setting-logo').value)}" alt="選択したロゴ">`:'<span class="brand-icon">AN</span>';};
+ previewLogo();
+ action('logo-browse',()=>$('logo-file').click());
+ action('logo-reset',()=>{$('setting-logo').value='';previewLogo();$('logo-status').textContent='保存するとAN表示に戻ります。';});
+ $('logo-file').onchange=async()=>{
+  const file=$('logo-file').files[0];if(!file)return;
+  const saveButton=$('settings-save'),browseButton=$('logo-browse');saveButton.disabled=true;browseButton.disabled=true;$('logo-reset').disabled=true;
+  $('logo-status').textContent='画像をコピーしています…';
+  try{const form=new FormData();form.append('file',file);const result=await api('/settings/logo',{method:'POST',body:form});$('setting-logo').value=result.logo;previewLogo();$('logo-status').textContent='コピーしました。「設定を保存」で反映します。';}
+  catch(e){$('logo-status').textContent=e.message;toast(e.message,true);}
+  finally{saveButton.disabled=false;browseButton.disabled=false;$('logo-reset').disabled=false;$('logo-file').value='';}
+ };
+ action('settings-save',async()=>{const c={...config};for(const input of $('modal-body').querySelectorAll('input[id^="setting-"]')){const k=input.id.replace('setting-','');c[k]=['port','autosave_seconds','max_upload_mb'].includes(k)?Number(input.value):input.value;}config=await api('/settings',{method:'PUT',body:c});applyConfig();$('modal').close();toast('設定を保存しました。出力済みHTML・PDFへの反映には再出力してください。');});
+});
+function applyConfig(){
+ renderProfile();
+ for(const key of ['intro_eyebrow','intro_title','intro_description']){const el=$(key.replace('_','-'));const text=config[key]??'';el.textContent=text;el.hidden=!text.trim();}
+ document.querySelector('.wordmark>span:last-child').innerHTML=esc(config.company)+(config.subtitle?'<small>'+esc(config.subtitle)+'</small>':'');
+ const icon=document.querySelector('.wordmark>.brand-icon');icon.classList.toggle('custom-logo',Boolean(config.logo));icon.replaceChildren();
+ if(config.logo){const img=document.createElement('img');img.src='/static/branding/'+encodeURIComponent(config.logo);img.alt=config.company+' ロゴ';img.onerror=()=>{icon.classList.remove('custom-logo');icon.textContent='AN';};icon.append(img);}else icon.textContent='AN';
+ document.documentElement.style.setProperty('--accent',config.accent);document.title=[config.company,config.subtitle].filter(Boolean).join(' ');
+}
+function setMode(mode){$('workbench').className='workbench '+mode;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));editor?.requestMeasure();}
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+for(const id of ['title','emoji','category','tags','status'])$(id).oninput=changed;
+action('save',save);action('back',leave);action('home',async()=>{if(current)await leave();});action('fullscreen',()=>{document.body.classList.toggle('fullscreen');editor?.requestMeasure();});
+action('theme',()=>{document.body.classList.toggle('dark');localStorage.setItem('an-theme',document.body.classList.contains('dark')?'dark':'light');});
+window.addEventListener('beforeunload',e=>{if(dirty){draft();e.preventDefault();e.returnValue='';}});
+window.addEventListener('keydown',e=>{if(current&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();save().catch(e=>toast(e.message,true));}});
+Split(['#source-pane','#preview-pane'],{sizes:[50,50],minSize:230,gutterSize:5});
+(async()=>{const init=await api('/session');token=init.token;config=init.settings;applyConfig();document.body.classList.toggle('dark',localStorage.getItem('an-theme')==='dark');await loadList();})().catch(e=>toast(e.message,true));
+
+action('trash',async()=>{const list=await api('/trash');dialog('ゴミ箱',list.map(x=>'<button data-trash-restore="'+esc(x.name)+'">'+esc(x.title)+' を復元</button>').join('')||'<p>ゴミ箱は空です。</p>');$('modal-body').onclick=e=>{if(!e.target.dataset.trashRestore)return;api('/trash/'+e.target.dataset.trashRestore+'/restore',{method:'POST'}).then(()=>{$('modal').close();$('modal-body').onclick=null;return loadList();}).catch(e=>toast(e.message,true));};});
+
+async function exportCatalog(kind){
+ await filterList();
+ const rows=[...visibleArticles];
+ dialog('記事一覧の出力',`<p>現在の検索・絞り込み結果から、掲載する記事を選んでください。</p><p class="muted">下書きも選択できます。記事本文は出力しません。出力済みの記事HTML・PDFにリンクします。</p><div class="catalog-selection">${rows.map(a=>`<label class="check"><input type="checkbox" name="catalog-article" value="${esc(a.id)}" checked><span>${esc(a.emoji)} ${esc(a.title)} <small>（${a.status==='published'?'公開':'下書き'}${a.html_exists?'':'／HTML未出力'}）</small></span></label>`).join('')||'<p>表示中の記事はありません。空の一覧を出力します。</p>'}</div><p class="muted">ロゴ・見出し・説明文の設定も反映します。HTMLのみで更新すると古い一覧PDFは残しません。</p><button id="catalog-confirm" class="primary">${kind==='all'?'HTML・PDF':kind.toUpperCase()}を生成</button>`);
+ action('catalog-confirm',async()=>{
+  const ids=[...$('modal-body').querySelectorAll('input[name="catalog-article"]:checked')].map(x=>x.value);
+  const button=$('catalog-confirm');button.disabled=true;button.textContent='生成中…';
+  try{const result=await api('/catalog/export/'+kind,{method:'POST',body:{ids}});dialog('記事一覧の出力が完了しました',`<p>${result.count}件を export/catalog/ に保存しました。</p><a href="${result.html}" target="_blank">一覧HTMLを開く</a>${result.pdf?`<a href="${result.pdf}" target="_blank">一覧PDFを開く</a>`:''}<p class="muted">一覧のHTMLから記事を開くには、export内の記事フォルダーも一緒に配置してください。</p>`);}
+  catch(e){button.disabled=false;button.textContent='再試行';throw e;}
+ });
+}
+for(const kind of ['html','pdf','all'])action('catalog-'+kind,()=>exportCatalog(kind));
+
+function renderProfile(){
+ const panel=$('profile-panel');panel.hidden=!config.profile_enabled;
+ if(panel.hidden){panel.replaceChildren();return;}
+ const name=config.profile_name||config.author||'';
+ const links=[['profile_github','GitHub'],['profile_x','X'],['profile_website','Webサイト'],['profile_rss','RSS']].filter(([k])=>/^https?:\/\//i.test(config[k]||''));
+ panel.innerHTML=`<div class="profile-avatar">${config.profile_avatar?`<img src="/static/branding/${encodeURIComponent(config.profile_avatar)}" alt="${esc(name)}のプロフィール画像">`:`<span>${esc([...name].slice(0,2).join('')||'AN')}</span>`}</div><div class="profile-content"><h2>${esc(name)}</h2>${config.profile_bio?`<p class="profile-bio">${esc(config.profile_bio)}</p>`:''}<nav class="profile-links" aria-label="プロフィールリンク">${links.map(([k,l])=>`<a href="${esc(config[k])}" target="_blank" rel="noopener noreferrer">${l}</a>`).join('')}</nav></div><button id="profile-edit" class="profile-edit">プロフィールを編集</button>`;
+ action('profile-edit',editProfile);
+}
+function editProfile(){
+ dialog('プロフィールを編集',`<div class="profile-form"><label class="check"><input id="profile-enabled" type="checkbox" ${config.profile_enabled?'checked':''}>記事一覧にプロフィールを表示する</label><div id="profile-avatar-preview"></div><div><button id="profile-browse">画像を参照して取り込む…</button> <button id="profile-clear">画像を解除</button></div><input id="profile-file" type="file" accept="image/png,image/jpeg,image/webp" hidden><input id="profile-avatar-value" type="hidden" value="${esc(config.profile_avatar)}"><p id="profile-upload-status" role="status" class="muted">画像はアプリ内にコピーします。PNG・JPEG・WebP／10MB以下。</p><label>名前<input id="profile-name" maxlength="120" value="${esc(config.profile_name||config.author)}"></label><label>自己紹介<textarea id="profile-bio" maxlength="2000">${esc(config.profile_bio)}</textarea></label>${[['github','GitHub'],['x','X'],['website','Webサイト'],['rss','RSS']].map(([k,l])=>`<label>${l}のURL<input id="profile-${k}" type="url" placeholder="https://…" value="${esc(config['profile_'+k])}"></label>`).join('')}<p class="muted">名前・自己紹介・リンクは一覧HTML・PDFにも掲載します。空欄のリンクは表示しません。</p><button id="profile-save" class="primary">プロフィールを保存</button></div>`);
+ const fileInput=$('profile-file'),field=$('profile-avatar-value'),status=$('profile-upload-status'),preview=$('profile-avatar-preview'),saveButton=$('profile-save');
+ const show=()=>{preview.innerHTML=field.value?`<img class="profile-form-preview" src="/static/branding/${encodeURIComponent(field.value)}" alt="プロフィール画像のプレビュー">`:'';};show();
+ action('profile-browse',()=>fileInput.click());action('profile-clear',()=>{field.value='';show();});
+ fileInput.onchange=async()=>{const file=fileInput.files[0];if(!file)return;saveButton.disabled=true;fileInput.disabled=true;$('profile-browse').disabled=true;$('profile-clear').disabled=true;status.textContent='画像をコピーしています…';try{const form=new FormData();form.append('file',file);const result=await api('/settings/logo',{method:'POST',body:form});if(!field.isConnected)return;field.value=result.logo;show();status.textContent='コピーしました。保存すると反映されます。';}catch(e){status.textContent=e.message;}finally{saveButton.disabled=false;fileInput.disabled=false;if(field.isConnected){$('profile-browse').disabled=false;$('profile-clear').disabled=false;}fileInput.value='';}};
+ action('profile-save',async()=>{const values={profile_enabled:$('profile-enabled').checked,profile_avatar:field.value,profile_name:$('profile-name').value,profile_bio:$('profile-bio').value};for(const key of ['github','x','website','rss'])values['profile_'+key]=$('profile-'+key).value.trim();config=await api('/settings',{method:'PUT',body:values});applyConfig();$('modal').close();toast('プロフィールを保存しました。一覧HTML・PDFには再出力すると反映されます。');});
+}
+action('profile-settings',editProfile);
+
+initPublisher({api,esc,dialog,toast,getCurrentId:()=>current?.metadata.id,saveCurrent:save});
+initSEO({api,esc,dialog,toast,getArticle:()=>current,saveCurrent:save,applyMetadata:values=>{current.metadata={...current.metadata,...values};for(const key of ['title','category'])$(key).value=current.metadata[key];$('tags').value=current.metadata.tags.join(', ');changed();}});

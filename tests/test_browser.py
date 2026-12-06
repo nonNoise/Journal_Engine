@@ -1,0 +1,165 @@
+"""Playwright acceptance test against an isolated local workspace.
+
+Run with pytest tests/test_browser.py. No user article is changed.
+"""
+import base64
+import io
+import os
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+import httpx
+from PIL import Image
+from playwright.sync_api import sync_playwright, expect
+from app.config import ROOT
+
+def test_browser_create_edit_paste_save_export(tmp_path):
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
+    env=os.environ.copy()
+    env['AN_JOURNAL_DATA']=str(tmp_path/'workspace')
+    env['AN_JOURNAL_EXPORT']=str(tmp_path/'export')
+    url=f'http://127.0.0.1:{port}'
+    flags=subprocess.CREATE_NO_WINDOW if sys.platform=='win32' else 0
+    log=(tmp_path/'server.log').open('w',encoding='utf-8')
+    server=subprocess.Popen([sys.executable,'-m','uvicorn','app.main:app','--host','127.0.0.1','--port',str(port)],cwd=ROOT,env=env,stdout=log,stderr=log,creationflags=flags)
+    try:
+        for _ in range(100):
+            try:
+                if httpx.get(url+'/api/session',timeout=1).status_code==200: break
+            except httpx.HTTPError: pass
+            if server.poll() is not None: raise AssertionError((tmp_path/'server.log').read_text('utf-8'))
+            time.sleep(.1)
+        with sync_playwright() as p:
+            browser=p.chromium.launch()
+            try:
+                context=browser.new_context(viewport={'width':1440,'height':1000},permissions=['clipboard-read','clipboard-write'])
+                blocked=[]
+                def network(route):
+                    if not route.request.url.startswith(url+'/'):
+                        blocked.append(route.request.url)
+                        route.abort()
+                    else: route.continue_()
+                context.route('**/*',network)
+                page=context.new_page()
+                errors=[]
+                page.on('pageerror',lambda exc:errors.append(str(exc)))
+                page.goto(url)
+                # Logo selection copies the original and replaces only the AN badge.
+                logo=io.BytesIO()
+                Image.new('RGBA',(100,40),(30,130,200,180)).save(logo,format='PNG')
+                page.get_by_role('button',name='設定',exact=True).click()
+                page.locator('#logo-file').set_input_files({'name':'company-logo.png','mimeType':'image/png','buffer':logo.getvalue()})
+                expect(page.locator('#logo-status')).to_contain_text('コピーしました',timeout=10000)
+                expect(page.locator('#logo-preview img')).to_be_visible()
+                page.locator('#setting-subtitle').fill('技術開発ノート & 実験記録')
+                page.get_by_role('button',name='設定を保存',exact=True).click()
+                expect(page.locator('.wordmark .custom-logo img')).to_be_visible()
+                expect(page.locator('.wordmark')).to_contain_text('ArtifactNoise')
+                expect(page.locator('.wordmark small')).to_have_text('技術開発ノート & 実験記録')
+                page.get_by_role('button',name='プロフィールを編集',exact=True).click()
+                page.locator('#profile-name').fill('開発者プロフィール')
+                page.locator('#profile-bio').fill('電子回路とソフトウェアの開発。\n実験の記録を公開しています。')
+                page.locator('#profile-website').fill('https://example.com')
+                page.locator('#profile-file').set_input_files({'name':'avatar.png','mimeType':'image/png','buffer':logo.getvalue()})
+                expect(page.locator('#profile-upload-status')).to_contain_text('コピーしました',timeout=10000)
+                page.get_by_role('button',name='プロフィールを保存',exact=True).click()
+                expect(page.locator('#profile-panel')).to_contain_text('開発者プロフィール')
+                expect(page.locator('#profile-panel img')).to_be_visible()
+                page.get_by_role('button',name='＋ 新規記事').click()
+                page.locator('#new-title').fill('Playwright 日本語受入試験')
+                page.get_by_role('button',name='記事を作成',exact=True).click()
+                editor=page.locator('.cm-content')
+                expect(editor).to_be_visible()
+                editor.fill('## 実験概要\n\n日本語Markdownを保存します。\n\n:::verified\n実測結果のサンプル\n:::\n\n')
+                editor.press('Control+End')
+                image=Image.new('RGB',(180,60),'#2585dc');stream=io.BytesIO();image.save(stream,format='PNG')
+                b64=base64.b64encode(stream.getvalue()).decode()
+                page.evaluate('async data => {const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));await navigator.clipboard.write([new ClipboardItem({"image/png":new Blob([bytes],{type:"image/png"})})]);}',b64)
+                editor.press('Control+v')
+                expect(editor).to_contain_text('![](img/',timeout=10000)
+                page.evaluate('async () => navigator.clipboard.writeText("AIの回答サンプルです。")')
+                page.get_by_role('button',name='✦ AI回答貼付',exact=True).click()
+                expect(editor).to_contain_text(':::ai ChatGPT')
+                expect(page.locator('#preview .classification.ai')).to_contain_text('生成AIによる回答',timeout=15000)
+                editor.press('Control+s')
+                expect(page.locator('#save-state')).to_have_text('保存済み',timeout=10000)
+                page.locator('#status').select_option('published')
+                page.locator('#seo-settings').click()
+                page.locator('#seo-title').fill('SEO 日本語実験ノート')
+                page.locator('#seo-description').fill('日本語技術記事の概要と実験結果。')
+                page.locator('#seo-english_title').fill('Engineering notebook')
+                page.locator('#seo-english_abstract').fill('Experiment results and reproducible methods.')
+                page.locator('#seo-save').click()
+                expect(page.locator('#toast')).to_contain_text('SEO設定を保存しました')
+                page.locator('#modal').evaluate('(d)=>d.scrollTop=0')
+                page.screenshot(path=str(ROOT/'test-results/seo-settings.png'),full_page=True)
+                page.locator('#modal-close').click()
+                page.get_by_role('button',name='一括出力',exact=True).click()
+                page.get_by_role('button',name='生成する',exact=True).click()
+                expect(page.locator('#modal-title')).to_have_text('出力が完了しました',timeout=60000)
+                page.locator('#modal-close').click()
+                page.screenshot(path=str(ROOT/'test-results/editor.png'),full_page=True)
+                assert not errors,errors
+                assert not blocked,blocked
+                pdf=list((tmp_path/'export').glob('*/article.pdf'))
+                assert len(pdf)==1 and pdf[0].stat().st_size>1000
+                article=next((tmp_path/'workspace/articles').glob('*/article.md'))
+                source=article.read_text('utf-8')
+                assert '日本語Markdown' in source and 'img/' in source and ':::ai' in source
+                page.get_by_role('button',name='記事一覧',exact=True).click()
+                expect(page.locator('#article-list')).to_contain_text('Playwright 日本語受入試験')
+                page.get_by_role('button',name='一覧一括出力',exact=True).click()
+                expect(page.locator('.catalog-selection')).to_contain_text('Playwright 日本語受入試験')
+                page.get_by_role('button',name='HTML・PDFを生成',exact=True).click()
+                expect(page.locator('#modal-title')).to_have_text('記事一覧の出力が完了しました',timeout=60000)
+                assert (tmp_path/'export/catalog/catalog.pdf').is_file()
+                page.locator('#modal-close').click()
+                page.locator('#upload-manager').click()
+                page.locator('#publish-target').select_option('github')
+                page.locator('#publish-github-owner').fill('example-owner')
+                page.locator('#publish-github-repo').fill('example-journal')
+                page.locator('#publish-mode').select_option('both')
+                page.locator('#publish-github_source-owner').fill('example-owner')
+                page.locator('#publish-github_source-repo').fill('example-originals')
+                expect(page.locator('#publish-source-note')).to_be_visible()
+                page.locator('#publish-catalog').check()
+                page.locator('#publish-prepare').click()
+                expect(page.locator('#modal-title')).to_have_text('送信先とファイルを確認')
+                expect(page.locator('.export-files')).to_contain_text('docs/catalog/index.html')
+                expect(page.locator('.export-files')).to_contain_text('source/articles/')
+                expect(page.locator('#publish-run')).to_be_disabled()
+                page.locator('#publish-ack').check()
+                expect(page.locator('#publish-run')).to_be_enabled()
+                page.screenshot(path=str(ROOT/'test-results/upload-review.png'),full_page=True)
+                # Do not transmit test content to an external account.
+                page.locator('#modal-close').click()
+                page.get_by_role('button',name='編集',exact=True).click()
+                expect(page.locator('.cm-content')).to_contain_text(':::ai ChatGPT')
+                # Verify standalone HTML can be viewed without either application server.
+                exported=tmp_path/'export'/article.parent.name/'index.html'
+                saved_settings=httpx.get(url+'/api/settings').json()
+                assert (exported.parent/'assets'/saved_settings['logo']).read_bytes()==logo.getvalue()
+                static_context=browser.new_context()
+                static=static_context.new_page()
+                static.goto(exported.as_uri())
+                expect(static).to_have_title('SEO 日本語実験ノート | ArtifactNoise')
+                expect(static.locator('section[lang=en]')).to_contain_text('Engineering notebook')
+                assert len(static.locator('script[type="application/ld+json"]').all()) == 1
+                expect(static.locator('.brand span')).to_have_text('技術開発ノート & 実験記録')
+                expect(static.locator('.classification.ai')).to_contain_text('生成AIによる回答')
+                assert static.locator('img').evaluate_all('(images)=>images.every(i=>i.complete && i.naturalWidth>0)')
+                static.goto((tmp_path/'export/catalog/index.html').as_uri())
+                expect(static.locator('.cards')).to_contain_text('Playwright 日本語受入試験')
+                expect(static.locator('.profile-panel')).to_contain_text('開発者プロフィール')
+                expect(static.locator('.profile-avatar img')).to_be_visible()
+                static.screenshot(path=str(ROOT/'test-results/catalog.png'),full_page=True)
+                import shutil
+                shutil.copy2(tmp_path/'export/catalog/catalog.pdf',ROOT/'test-results/catalog.pdf')
+            finally: browser.close()
+    finally:
+        server.terminate()
+        server.wait(timeout=10)
+        log.close()

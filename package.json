@@ -1,0 +1,30 @@
+{
+  "name": "artifactnoise-journal",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/markdown.test.mjs"
+  },
+  "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-markdown": "6.5.3",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.2",
+    "@fontsource/noto-sans-jp": "5.3.1",
+    "codemirror": "6.0.2",
+    "esbuild": "0.28.2",
+    "katex": "0.19.1",
+    "mermaid": "12.4.1",
+    "sanitize-html": "2.18.2",
+    "split.js": "1.6.5",
+    "zenn-content-css": "0.5.18",
+    "zenn-markdown-html": "0.5.18"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

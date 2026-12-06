@@ -1,0 +1,86 @@
+# Journal Engine
+
+**技術の過程を、ローカルに記録する。**
+
+Journal Engine（ArtifactNoise Engineering Journal）は、Markdownで技術日誌を書き、画像・実験データと一緒に管理できるローカルアプリケーションです。記録した記事を、単独で閲覧できる静的HTMLや日本語PDFとして出力できます。
+
+MIT License · Python 3.12+ · Node.js 22.12+ · Windowsで動作確認済み
+
+## できること
+
+- **書く・残す** — Markdown編集、分割プレビュー、画像貼付、自動保存、履歴からの復元。
+- **技術情報を整理する** — 数式、Mermaid、添付データ、AI回答と実測・仮説・検証状態の区別。
+- **配布する** — 記事と記事一覧のHTML/PDF出力、ロゴ・プロフィールの設定。
+- **発見されやすくする** — SEO設定、JSON-LD、OGP、サイトマップ、RSS/Atom、公開Markdown・JSON。
+- **保管・公開先へ送る** — 非公開GitHubへの記事保存、SSH/SFTPでの静的ファイル転送。
+
+通常の執筆・保存・出力はオフラインで動きます。外部AIサービスの契約やAPIキーは必要ありません。
+
+## はじめる
+
+Python **3.12以上**とNode.js **22.12以上**をインストールし、取得したプロジェクトフォルダーで実行してください。
+
+```powershell
+python journal.py setup
+python journal.py
+```
+
+初回セットアップでは依存ライブラリとPDF生成用Chromiumをダウンロードします。完了後、起動するとブラウザーで [http://127.0.0.1:8765](http://127.0.0.1:8765) が開きます。
+
+終了するには:
+
+```powershell
+python journal.py stop
+```
+
+Windowsでは `python` の代わりに `py -3` も使用できます。仮想環境は自動で選択されます。操作の入口はPythonですが、Markdown変換・ビルドには内部でNode.jsを使用します。
+
+記事一覧は空の状態から始まります。「新規記事」で記事を作成し、画像を貼り付けながら記録してください。詳しい操作は [使い方](docs/USAGE.md) にまとめています。
+
+## データの扱い
+
+記事・画像・履歴・個人設定は `workspace/`、取り込んだロゴ等は `app/static/branding/`、生成した記事は `export/`、診断結果は `reports/` に保存します。これらはGitの管理対象外です。
+
+GitHubを使う場合は、プログラムと記事を分けて管理します。
+
+| 内容 | 保存先 |
+|---|---|
+| プログラムのソース | 公開リポジトリ |
+| 記事原本・画像・添付 | 非公開リポジトリ |
+| HTML/PDFなどの公開用成果物 | 原本とは別の非公開リポジトリ |
+
+アプリ内のGitHub送信は記事用です。送信前に非公開リポジトリであることを確認します。原本には非公開添付やAIプロンプトも含まれるため、送信対象を確認してください。[GitHubの設定手順](docs/GITHUB_REPOSITORIES.md)
+
+アプリ本体はローカル専用です。Webへ公開する場合は生成した静的ファイルを配置してください。検索順位やAI検索での採用を保証するものではありません。
+
+## 開発
+
+```powershell
+python journal.py build    # フロントエンドをビルド
+python journal.py test     # テスト
+python journal.py status   # 起動状態を確認
+python journal.py package  # データを含まないソースZIPを作成
+```
+
+```text
+app/        バックエンド、画面、スタイル、記事ひな形
+frontend/   エディタなどのJavaScriptソース
+scripts/    ビルド、起動、配布、任意の評価ツール
+tests/      自動テスト
+docs/       操作ガイド、仕様、ライセンス一覧
+```
+
+`node_modules/`、`.venv/`、`.runtime/`、`app/static/vendor/` はセットアップ時に生成され、GitHubには含めません。通常の開発ではインストール済みの依存を残して利用します。
+
+- [SEO・公開設定](docs/SEO_IMPLEMENTATION.md)
+- [開発仕様](docs/SPECIFICATION.md)
+- [SEO追加仕様](docs/SEO_SPECIFICATION.md)
+- [検証記録](docs/ACCEPTANCE.md)
+
+現時点ではWindowsで検証しています。IndexNow通知、検索管理API、対訳ページ管理などは未実装です。
+
+## ライセンス
+
+独自コードは [MIT License](LICENSE) です。記事・画像・添付の権利や利用条件は、プログラムのライセンスとは別に管理してください。
+
+第三者ライブラリはそれぞれのライセンスに従います。[JavaScript依存](docs/licenses/THIRD_PARTY_LICENSES.md) / [Python依存](docs/licenses/PYTHON_THIRD_PARTY_LICENSES.md)。ライセンス原文はビルド時に収集し、公開記事にも同梱します。

@@ -1,0 +1,11 @@
+port = 8765
+company = "ArtifactNoise"
+author = "ArtifactNoise"
+accent = "#2585dc"
+logo = ""
+base_url = ""
+back_url = ""
+autosave_seconds = 5
+max_upload_mb = 50
+ai_shortcut = "Ctrl-Shift-v"
+preview_shortcut = "Ctrl-Shift-p"
