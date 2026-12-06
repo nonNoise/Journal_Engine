@@ -1,3 +1,4 @@
+import pytest
 from bs4 import BeautifulSoup
 from test_app import client,create
 from app.services import exporter,publisher
@@ -34,7 +35,8 @@ def test_print_and_draft_have_no_tag():
     assert 'data-measurement-id' not in template.render(config=config,printing=False,meta={'status':'draft'})
 
 
-def test_analytics_loader_public_only():
+@pytest.mark.parametrize('tag_id',['G-ABC1234567','GTM-ABC12345'])
+def test_analytics_loader_public_only(tag_id):
     javascript=(ROOT/'app/static/analytics.js').read_text('utf-8')
     with sync_playwright() as p:
         browser=p.chromium.launch()
@@ -47,11 +49,26 @@ def test_analytics_loader_public_only():
                 elif url.endswith('analytics.js'):
                     route.fulfill(body=javascript,content_type='application/javascript')
                 else:
-                    head=exporter.ENV.get_template('analytics_head.html').render(config=DEFAULTS|{'google_analytics_id':'G-ABC1234567','base_url':'https://journal.example'},printing=False,meta={'status':'published'})
+                    head=exporter.ENV.get_template('analytics_head.html').render(config=DEFAULTS|{'google_analytics_id':tag_id,'base_url':'https://journal.example'},printing=False,meta={'status':'published'})
                     route.fulfill(body='<html><head>'+head+'</head><body>test</body></html>',content_type='text/html')
             context.route('**/*',serve)
             page=context.new_page();page.goto(origin,wait_until='networkidle')
             assert len(seen)==expected
-            if expected: assert page.evaluate("window.dataLayer[1][0]")=='config'
+            if expected:
+                if tag_id.startswith('GTM-'):
+                    assert '/gtm.js?id='+tag_id in seen[0]
+                    assert page.evaluate("window.dataLayer[1].event")=='gtm.js'
+                else:
+                    assert '/gtag/js?id='+tag_id in seen[0]
+                    assert page.evaluate("window.dataLayer[1][0]")=='config'
             context.close()
         browser.close()
+
+
+def test_container_install_code(client):
+    code="""<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-ABC12345"></script>
+<script>window.dataLayer = window.dataLayer || [];function gtag(){dataLayer.push(arguments);}gtag('js', new Date());</script>"""
+    response=client.put('/api/settings',json={'google_analytics_id':code})
+    assert response.status_code==200,response.text
+    assert response.json()['google_analytics_id']=='GTM-ABC12345'
+    assert client.put('/api/settings',json={'google_analytics_id':'GTM-ABC12345 G-ABC1234567'}).status_code==422

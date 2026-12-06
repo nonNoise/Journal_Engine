@@ -333,8 +333,8 @@ def put_settings(data: dict=Body(...)):
     if not isinstance(analytics,str) or len(analytics)>20000: raise HTTPException(422,'Google Analyticsの設定が不正です')
     analytics=analytics.strip()
     if analytics:
-        ids=set(re.findall(r'\bG-[A-Z0-9]{4,32}\b',analytics))
-        if len(ids)!=1: raise HTTPException(422,'G-で始まる測定IDを1つ、またはそのIDを含む設置コードを貼り付けてください')
+        ids=set(re.findall(r'\b(?:GTM|G)-[A-Z0-9]{4,32}\b',analytics))
+        if len(ids)!=1: raise HTTPException(422,'G-またはGTM-で始まるIDを1つ、またはそのIDを含む設置コードを貼り付けてください')
         analytics=ids.pop()
     values['google_analytics_id']=analytics
     if not isinstance(values['profile_enabled'],bool):

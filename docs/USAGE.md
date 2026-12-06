@@ -170,3 +170,7 @@ ZIP送信中は送信済みMB数、続いて展開中の状態を表示します
 保存後に全公開記事と一覧を選び、送信ファイルを再確認して送信してください。設定変更を検知して対象の出力を再生成します。実際の計測結果はGoogle AnalyticsやTag Assistantで確認してください。
 
 参考：[Googleタグの設定](https://support.google.com/analytics/answer/17231523)、[測定IDの確認](https://support.google.com/analytics/answer/9539598)。
+
+### Googleタグマネージャー（GTM）
+
+v1.1.1以降は同じ設定欄にGTM-で始まるコンテナIDや設置コードを丸ごと貼り付けられます。IDを抽出してgtm.jsと初期化イベントを生成します。任意のJavaScriptをそのまま実行する方式ではありません。GTM内のタグ設定と公開はGoogleタグマネージャー側で行ってください。Analytics以外の送信先を使うタグは、出力HTMLのCSPによって制限される場合があります。
