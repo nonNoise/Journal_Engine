@@ -136,7 +136,7 @@ def prepare(data):
                 folder=store.safe(exporter.EXPORT,aid)
                 if not (folder/'index.html').is_file(): raise HTTPException(400,aid+' のHTMLを先に出力してください')
                 meta=json.loads(store.safe(folder,'public-metadata.json').read_text('utf-8'))
-                if (meta.get('seo',{}).get('base_url','').rstrip('/')!=settings().get('base_url','').rstrip('/') or (meta.get('seo') and meta.get('url_policy')!=2)):
+                if (meta.get('google_analytics_id','')!=settings().get('google_analytics_id','') or meta.get('seo',{}).get('base_url','').rstrip('/')!=settings().get('base_url','').rstrip('/') or (meta.get('seo') and meta.get('url_policy')!=2)):
                     if meta.get('version')!=current_article['version']: raise HTTPException(400,'記事が出力後に変更されています。再出力してください: '+aid)
                     exporter.export(aid,'all' if (folder/'article.pdf').is_file() else 'html',current_article['version'])
                     meta=json.loads(store.safe(folder,'public-metadata.json').read_text('utf-8'))
@@ -169,7 +169,7 @@ def prepare(data):
                 if not record.is_file(): raise HTTPException(400,'記事一覧を再出力してください')
                 catalog_info=json.loads(record.read_text('utf-8'))
                 if not catalog_info.get('all_published') or any(store.read(i)['metadata']['status']!='published' for i in catalog_info['ids']): raise HTTPException(400,'記事一覧に下書きが含まれています。公開記事だけで一覧を再出力してください')
-                if catalog_info.get('url_policy')!=2 or catalog_info.get('base_url','').rstrip('/')!=settings().get('base_url','').rstrip('/'):
+                if catalog_info.get('google_analytics_id','')!=settings().get('google_analytics_id','') or catalog_info.get('url_policy')!=2 or catalog_info.get('base_url','').rstrip('/')!=settings().get('base_url','').rstrip('/'):
                     from app.services.catalog_exporter import export_catalog
                     export_catalog('all' if (catalog/'catalog.pdf').is_file() else 'html',catalog_info['ids'])
                 missing=set(catalog_info['ids'])-set(routes)
@@ -218,7 +218,7 @@ def prepare(data):
             for old in list(PLANS):
                 if PLANS[old]['state']=='prepared': del PLANS[old];break
             else: raise HTTPException(409,'送信中です。完了後に再実行してください')
-        PLANS[job_id]=dict(base_url=settings().get('base_url','').rstrip('/'),id=job_id,state='prepared',target=target,mode=mode,config=cfg,files=files,manifest=manifest,total=total,done=0,current='',created=time.monotonic(),result=None,error=None)
+        PLANS[job_id]=dict(google_analytics_id=settings().get('google_analytics_id',''),base_url=settings().get('base_url','').rstrip('/'),id=job_id,state='prepared',target=target,mode=mode,config=cfg,files=files,manifest=manifest,total=total,done=0,current='',created=time.monotonic(),result=None,error=None)
     return status(job_id)
 
 def status(job_id):
@@ -237,6 +237,8 @@ def start(job_id, credentials, confirmed):
     with LOCK:
         item=PLANS.get(job_id)
         if not item or time.monotonic()-item['created']>1800: raise HTTPException(410,'送信確認の有効期限が切れました')
+        if item['mode']!='source' and item.get('google_analytics_id','')!=settings().get('google_analytics_id',''):
+            raise HTTPException(409,'Google Analytics設定が変更されました。送信ファイルを再確認してください。')
         if item['mode']!='source' and item.get('base_url','')!=settings().get('base_url','').rstrip('/'):
             raise HTTPException(409,'公開先ベースURLが変更されました。送信ファイルを再確認してください。')
         if item['state']!='prepared': raise HTTPException(409,'この送信は既に実行済みです')

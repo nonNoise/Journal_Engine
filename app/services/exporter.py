@@ -155,6 +155,7 @@ def export(aid, kind, version):
                     return [n for n in names if not n.endswith('-400-normal.woff2')]
                 return ['editor.js'] if 'editor.js' in names else []
             copy_assets(ROOT/'app/static/vendor', stage/'assets/vendor',ignore=vendor_filter)
+            shutil.copy2(ROOT/'app/static/analytics.js', stage/'assets/analytics.js')
             shutil.copy2(ROOT/'app/static/css/article.css', stage/'assets/article.css')
             shutil.copy2(ROOT/'app/static/css/print.css', stage/'assets/print.css')
             logo = settings().get('logo', '')

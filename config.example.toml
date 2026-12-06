@@ -9,3 +9,6 @@ autosave_seconds = 5
 max_upload_mb = 50
 ai_shortcut = "Ctrl-Shift-v"
 preview_shortcut = "Ctrl-Shift-p"
+
+# GA4 measurement ID. Empty disables tracking.
+google_analytics_id = ""

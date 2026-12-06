@@ -7,7 +7,7 @@ os.environ.setdefault('PLAYWRIGHT_BROWSERS_PATH', str(ROOT / '.runtime' / 'brows
 DATA = Path(os.environ.get('AN_JOURNAL_DATA', ROOT / 'workspace')).resolve()
 EXPORT = Path(os.environ.get('AN_JOURNAL_EXPORT', ROOT / 'export')).resolve()
 DEFAULTS = dict(port=8765, company='ArtifactNoise', author='ArtifactNoise', accent='#2585dc',
-                logo='', subtitle='ENGINEERING JOURNAL', base_url='', back_url='', autosave_seconds=5, max_upload_mb=50,
+                google_analytics_id='', logo='', subtitle='ENGINEERING JOURNAL', base_url='', back_url='', autosave_seconds=5, max_upload_mb=50,
                 ai_shortcut='Ctrl-Shift-v', preview_shortcut='Ctrl-Shift-p',
                 intro_eyebrow='YOUR ENGINEERING NOTEBOOK',
                 intro_title='技術の過程を、記録する。',

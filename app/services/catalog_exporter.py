@@ -34,6 +34,7 @@ def export_catalog(kind, ids):
             vendor=ex.ROOT/'app/static/vendor'
             assets=stage/'assets'
             assets.mkdir()
+            store.atomic(assets/'analytics.js',(ex.ROOT/'app/static/analytics.js').read_bytes())
             store.atomic(assets/'font.css',(vendor/'font.css').read_bytes())
             ex.copy_assets(vendor/'files', assets/'files',lambda directory,names:[n for n in names if not n.endswith('-400-normal.woff2')])
             store.atomic(assets/'catalog.css',(ex.ROOT/'app/static/css/catalog.css').read_bytes())
@@ -48,7 +49,7 @@ def export_catalog(kind, ids):
             values=dict(config=config,articles=rows,generated_at=datetime.now().astimezone().strftime('%Y-%m-%d %H:%M'),has_pdf=kind in ('pdf','all'))
             template=ex.ENV.get_template('catalog.html')
             store.atomic(stage/'index.html',template.render(**values,printing=False))
-            store.dump(stage/'manifest.json',dict(url_policy=2,ids=list(dict.fromkeys(ids)),all_published=all(r['status']=='published' for r in rows),base_url=config['base_url'].rstrip('/')))
+            store.dump(stage/'manifest.json',dict(google_analytics_id=config.get('google_analytics_id',''),url_policy=2,ids=list(dict.fromkeys(ids)),all_published=all(r['status']=='published' for r in rows),base_url=config['base_url'].rstrip('/')))
             if kind in ('pdf','all'):
                 store.atomic(stage/'print.html',template.render(**values,printing=True))
                 ex.pdf(stage,dict(pdf_template='journal',landscape=False))

@@ -1,5 +1,5 @@
 <!doctype html><html lang="{{ seo.language }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'; object-src 'none'">
+{% include 'analytics_head.html' %}
 <title>{{ seo.title }} | {{ seo.company }}</title>
 <meta name="description" content="{{ seo.description }}"><meta name="author" content="{{ meta.author }}"><meta name="robots" content="{{ seo.robots }}">
 {% if seo.canonical %}<link rel="canonical" href="{{ seo.canonical }}"><meta property="og:url" content="{{ seo.canonical }}">{% endif %}
