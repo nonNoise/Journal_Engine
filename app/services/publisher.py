@@ -18,6 +18,24 @@ PLANS={}
 EXECUTOR=ThreadPoolExecutor(max_workers=1,thread_name_prefix='journal-upload')
 MAX_BYTES=256*1024*1024
 
+def article_home_link(content, route):
+    """Normalize even older exported headers for their deployed article path."""
+    from bs4 import BeautifulSoup
+    soup=BeautifulSoup(content,'html.parser')
+    header=soup.select_one('header.brand')
+    if header is None: return content
+    link=header.select_one('a.brand-home')
+    if link is None:
+        link=soup.new_tag('a')
+        for child in list(header.contents): link.append(child.extract())
+        header.append(link)
+    link['class']=['brand-home']
+    link['href']='../'*len(route.strip('/').split('/'))
+    link['aria-label']='TOPページへ戻る'
+    link['style']='color:inherit;text-decoration:none'
+    return str(soup).encode('utf-8')
+
+
 def public_url(base_url, article_id):
     return base_url.rstrip('/')+'/'+article_id+'/index.html'
 
@@ -123,7 +141,10 @@ def prepare(data):
                 public_records.append(meta)
                 for name in ('index.html','article.pdf','public-metadata.json','manifest.json','index.md','article.json','citation.bib','ogp.png','favicon.png'):
                     file=store.safe(folder,name)
-                    if file.is_file(): add(route+'/'+name,file.read_bytes())
+                    if file.is_file():
+                        content=file.read_bytes()
+                        if name=='index.html': content=article_home_link(content,route)
+                        add(route+'/'+name,content)
                 for kind in ('img','attachments','assets'):
                     child=store.safe(folder,kind)
                     if child.exists(): collect(child,route+'/'+kind+'/')
