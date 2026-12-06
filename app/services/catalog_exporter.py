@@ -20,7 +20,7 @@ def export_catalog(kind, ids):
             output=store.safe(ex.EXPORT,aid)
             base=config['base_url'].rstrip('/')
             from app.services.seo.metadata_generator import defaults,public_path
-            canonical=defaults(meta)['canonical'] or (base+'/'+public_path(meta)+'/' if base else '')
+            canonical=(base+'/'+public_path(meta)+'/' if base else defaults(meta)['canonical'])
             rows.append({**{k:meta[k] for k in ('id','title','emoji','category','tags','status','created_at','updated_at')},
                          'html':f'../{aid}/index.html' if (output/'index.html').is_file() else None,
                          'pdf':f'../{aid}/article.pdf' if (output/'article.pdf').is_file() else None,
@@ -48,7 +48,7 @@ def export_catalog(kind, ids):
             values=dict(config=config,articles=rows,generated_at=datetime.now().astimezone().strftime('%Y-%m-%d %H:%M'),has_pdf=kind in ('pdf','all'))
             template=ex.ENV.get_template('catalog.html')
             store.atomic(stage/'index.html',template.render(**values,printing=False))
-            store.dump(stage/'manifest.json',dict(ids=list(dict.fromkeys(ids)),all_published=all(r['status']=='published' for r in rows)))
+            store.dump(stage/'manifest.json',dict(url_policy=2,ids=list(dict.fromkeys(ids)),all_published=all(r['status']=='published' for r in rows),base_url=config['base_url'].rstrip('/')))
             if kind in ('pdf','all'):
                 store.atomic(stage/'print.html',template.render(**values,printing=True))
                 ex.pdf(stage,dict(pdf_template='journal',landscape=False))

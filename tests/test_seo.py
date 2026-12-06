@@ -129,3 +129,34 @@ def test_static_math_diagrams_and_remote_checks(client,monkeypatch):
     assert (storage.DATA.parent/'reports'/aid/'link-check.json').exists()
     client.delete('/api/articles/'+aid)
     assert aid not in (exporter.EXPORT/'sitemap.xml').read_text('utf-8')
+
+
+def test_base_url_change_refreshes_entire_upload(client):
+    aid,a=create(client)
+    client.put('/api/settings',json={'base_url':'https://old.example/site','back_url':'https://old.example/return'})
+    a['metadata']['status']='published'
+    a['metadata']['seo'].update(slug='category/note',canonical='https://old.example/custom/')
+    a=client.put('/api/articles/'+aid,json=a).json()
+    assert client.post(f'/api/articles/{aid}/export/html',json={'version':a['version']}).status_code==200
+    assert client.post('/api/catalog/export/html',json={'ids':[aid]}).status_code==200
+    client.put('/api/settings',json={'base_url':'https://new.example/journal/'})
+    plan=publisher.prepare(dict(target='github',mode='public',ids=[aid],include_catalog=True,config={'github':{'owner':'owner','repo':'journal'}}))
+    files=publisher.PLANS[plan['id']]['files']
+    for name in ('index.html','catalog/index.html','category/note/index.html','category/note/article.json','category/note/public-metadata.json','category/note/citation.bib','sitemap.xml','rss.xml','atom.xml'):
+        assert b'old.example' not in files[name],name
+    soup=BeautifulSoup(files['category/note/index.html'],'html.parser')
+    assert soup.select_one('.brand-home')['href']=='https://new.example/journal/'
+    assert soup.select_one('link[rel=canonical]')['href']=='https://new.example/journal/category/note/'
+    assert soup.select_one('footer a:last-child')['href']=='https://new.example/journal/'
+    assert storage.read(aid)['version']==a['version']
+    snapshot=exporter.EXPORT/aid/'public-metadata.json'
+    legacy=json.loads(snapshot.read_text('utf-8'));legacy.pop('url_policy')
+    snapshot.write_text(json.dumps(legacy),encoding='utf-8')
+    (exporter.EXPORT/aid/'index.html').write_text('old.example stale HTML',encoding='utf-8')
+    plan=publisher.prepare(dict(target='github',mode='public',ids=[aid],include_catalog=True,config={'github':{'owner':'owner','repo':'journal'}}))
+    assert b'old.example' not in publisher.PLANS[plan['id']]['files']['category/note/index.html']
+    client.put('/api/settings',json={'base_url':'https://third.example'})
+    import pytest
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException,match='再確認'):
+        publisher.start(plan['id'],{},True)

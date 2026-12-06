@@ -268,6 +268,7 @@ def test_root_catalog_links_and_legacy_url(workspace):
     aid=prepared_article()
     root=exporter.EXPORT/aid
     metadata=json.loads((root/'public-metadata.json').read_text())
+    metadata['url_policy']=2
     metadata['seo']={'public_path':'hardware/test-note'}
     storage.dump(root/'public-metadata.json',metadata)
     (root/'article.pdf').write_bytes(b'pdf')
@@ -277,7 +278,7 @@ def test_root_catalog_links_and_legacy_url(workspace):
     (catalog/'assets/logo.png').write_bytes(b'image')
     (catalog/'catalog.pdf').write_bytes(b'catalog pdf')
     (catalog/'index.html').write_text(f'<html><head><link rel="stylesheet" href="assets/catalog.css"></head><body><h1>TOP</h1><img src="assets/logo.png"><a href="../{aid}/index.html">Article</a><a href="../{aid}/article.pdf">PDF</a><a href="catalog.pdf">Catalog PDF</a><a href="https://example.org/">External</a></body></html>')
-    storage.dump(catalog/'manifest.json',{'ids':[aid],'all_published':True})
+    storage.dump(catalog/'manifest.json',{'ids':[aid],'all_published':True,'url_policy':2})
     plan=pub.prepare(request(aid)|{'include_catalog':True})
     files=pub.PLANS[plan['id']]['files']
     top=BeautifulSoup(files['index.html'],'html.parser')

@@ -31,6 +31,9 @@ def check(aid):
     file=store.safe(exporter.EXPORT,aid+'/public-metadata.json')
     if not file.exists(): raise HTTPException(400,'先にHTMLを出力してください')
     snapshot=json.loads(file.read_text('utf-8'));url=snapshot.get('seo',{}).get('canonical','')
+    from app.config import settings
+    if snapshot.get('seo',{}).get('base_url','').rstrip('/')!=settings().get('base_url','').rstrip('/'):
+        raise HTTPException(400,'公開先ベースURLが変更されています。再出力・再送信してから確認してください。')
     started=time.monotonic()
     try:
         status,headers,body=fetch(url)

@@ -34,6 +34,6 @@
 <a class="share-image" href="ogp.png" download="{{ meta.id }}-ogp.png">投稿用画像を保存</a>
 <p>画像を直接添付する場合は、保存した画像を投稿画面で選択してください。</p>
 </section>{% endif %}
-<footer>{% if has_pdf %}<a href="article.pdf">PDFダウンロード</a>{% endif %} · <a href="index.md">Markdown</a> · <a href="article.json">JSON</a> · <a href="citation.bib">引用情報</a>{% if seo.license %}<p>ライセンス: {{ seo.license }}</p>{% endif %} {% if config.back_url %}<a href="{{ config.back_url }}">記事一覧へ戻る</a>{% endif %}</footer>
+<footer>{% if has_pdf %}<a href="article.pdf">PDFダウンロード</a>{% endif %} · <a href="index.md">Markdown</a> · <a href="article.json">JSON</a> · <a href="citation.bib">引用情報</a>{% if seo.license %}<p>ライセンス: {{ seo.license }}</p>{% endif %} {% if seo.base_url or config.back_url %}<a href="{{ seo.base_url + '/' if seo.base_url else config.back_url }}">記事一覧へ戻る</a>{% endif %}</footer>
 </main><aside class="toc"><strong>目次</strong>{% for item in toc %}<a href="#{{ item.id }}" style="padding-left:{{ (item.level-1)*8 }}px">{{ item.text }}</a>{% endfor %}</aside></div>
 </body></html>

@@ -94,7 +94,8 @@ def related(meta,records):
 
 def build(article,html,manifest,stage,kind,config,export_root):
     meta=article['metadata'];soup,images=prepare_body(article,html,manifest,stage)
-    records=snapshots(export_root);seo=mg.generate(meta,soup,config)
+    from app.services.seo.sitemap_generator import current_urls
+    records=current_urls(snapshots(export_root),config);seo=mg.generate(meta,soup,config)
     if seo['cover_image']:
         with Image.open(stage/seo['cover_image']) as cover: seo['cover_width'],seo['cover_height']=cover.size
     links=related(meta,records)
@@ -109,7 +110,7 @@ def build(article,html,manifest,stage,kind,config,export_root):
         with Image.open(stage/'ogp.png') as img: img.thumbnail((64,64));img.save(stage/'favicon.png')
     graph=structured_data.generate(meta,seo,images)
     public={k:meta[k] for k in ('id','title','created_at','updated_at','emoji','category','tags','status','author')}
-    public.update(seo=seo,images=images,version=article['version'],has_pdf=kind in ('pdf','all'))
+    public.update(url_policy=2,seo=seo,images=images,version=article['version'],has_pdf=kind in ('pdf','all'))
     # Never serialize the source metadata or original Markdown here.
     store.atomic(stage/'index.md',markdown_export(soup,meta['title']))
     store.dump(stage/'article.json',dict(schema_version=1,**public,body_html=str(soup),body_text=soup.get_text('\n',strip=True),structured_data=graph))
@@ -118,7 +119,7 @@ def build(article,html,manifest,stage,kind,config,export_root):
     store.atomic(directory/'robots.example.txt',server_examples(records+[public],config))
     canonical=seo['canonical']
     store.atomic(directory/'headers.example.txt','# Candidate configuration: merge manually; never deployed automatically.\n# Apply to article.pdf, index.md, article.json\nLink: <'+canonical+'>; rel="canonical"\n'+('X-Robots-Tag: noindex\n' if seo['robots'].startswith('noindex') else ''))
-    old=next((r for r in records if r['id']==meta['id']),None)
+    old=next((r for r in snapshots(export_root) if r['id']==meta['id']),None)
     if old and old.get('seo',{}).get('canonical') and old['seo']['canonical']!=canonical:
         from urllib.parse import urlparse
         old_path=urlparse(old['seo']['canonical']).path

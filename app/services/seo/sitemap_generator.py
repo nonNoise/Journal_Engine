@@ -18,6 +18,12 @@ def snapshots(export_root, replacement=None):
     if replacement: records.append(replacement)
     return records
 
+def current_urls(records, config):
+    base=config.get('base_url','').rstrip('/')
+    if not base: return records
+    return [r|{'seo':r.get('seo',{})|{'base_url':base,'canonical':base+'/'+r.get('seo',{}).get('public_path',r['id'])+'/'}} for r in records]
+
+
 def eligible(records):
     selected=[]
     for row in records:
@@ -29,7 +35,7 @@ def eligible(records):
     return sorted(selected,key=lambda r:r.get('seo',{}).get('published_at',r['created_at']),reverse=True)
 
 def build(records,config):
-    rows=eligible(records);base=config.get('base_url','').rstrip('/')
+    rows=eligible(current_urls(records,config));base=config.get('base_url','').rstrip('/')
     sm=ET.Element('urlset',xmlns='http://www.sitemaps.org/schemas/sitemap/0.9')
     images=ET.Element('urlset',{'xmlns':'http://www.sitemaps.org/schemas/sitemap/0.9','xmlns:image':'http://www.google.com/schemas/sitemap-image/1.1'})
     rss=ET.Element('rss',version='2.0');channel=ET.SubElement(rss,'channel')

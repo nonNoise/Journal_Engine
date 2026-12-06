@@ -67,7 +67,7 @@ def generate(meta, soup, config):
     seo=defaults(meta)
     text=soup.get_text(' ',strip=True)
     base=config.get('base_url','').rstrip('/')
-    canonical=seo['canonical'] or (base+'/'+public_path(meta)+'/' if base else '')
+    canonical=(base+'/'+public_path(meta)+'/' if base else seo['canonical'])
     keywords=list(dict.fromkeys(seo['keywords']+meta['tags']+[v for v in seo['technical'].values() if v]))
     public_text=(meta['title']+' '+text).casefold()
     keywords=[k for k in keywords if k.casefold() in public_text]
