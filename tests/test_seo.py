@@ -1,6 +1,7 @@
 import io
 import json
 import shutil
+from urllib.parse import urlparse, parse_qs
 from xml.etree import ElementTree as ET
 from bs4 import BeautifulSoup
 from PIL import Image
@@ -24,6 +25,16 @@ def test_public_revision_metadata_dataset_images_and_upload(client):
     result=client.post(f'/api/articles/{aid}/export/html',json={'version':a['version']});assert result.status_code==200,result.text
     root=exporter.EXPORT/aid;soup=BeautifulSoup((root/'index.html').read_text('utf-8'),'html.parser')
     assert len(soup.select('h1'))==1
+    canonical='https://example.com/journal/ethercat/cm4-jitter/'
+    assert parse_qs(urlparse(soup.select_one('.share-x')['href']).query)['url']==[canonical]
+    assert parse_qs(urlparse(soup.select_one('.share-facebook')['href']).query)['u']==[canonical]
+    assert soup.select_one('meta[name="twitter:image"]')['content']==canonical+'ogp.png'
+    assert soup.select_one('meta[property="og:image:width"]')['content']=='1200'
+    assert soup.select_one('.share-image')['download']==aid+'-ogp.png'
+    catalog=client.post('/api/catalog/export/html',json={'ids':[aid]})
+    assert catalog.status_code==200,catalog.text
+    catalog_html=BeautifulSoup((exporter.EXPORT/'catalog/index.html').read_text('utf-8'),'html.parser')
+    assert len(catalog_html.select('.social-links a'))==2
     assert soup.select_one('link[rel=canonical]')['href']=='https://example.com/journal/ethercat/cm4-jitter/'
     graph=json.loads(soup.select_one('script[type="application/ld+json"]').string)
     assert any(n['@type']=='Dataset' for n in graph['@graph'])

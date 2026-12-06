@@ -178,8 +178,17 @@ def test_sftp_pinned_key_order_and_safe_overwrite(monkeypatch):
     tx.upload_sftp(cfg,{'index.html':b'updated'},{},lambda *args:None)
     assert fs.entries['/journal/index.html']==b'updated'
     fs.fail_replace=True
-    with pytest.raises(tx.PublishError):tx.upload_sftp(cfg,{'index.html':b'bad'},{},lambda *args:None)
-    assert fs.entries['/journal/index.html']==b'updated'
+    tx.upload_sftp(cfg,{'index.html':b'fallback'},{},lambda *args:None)
+    assert fs.entries['/journal/index.html']==b'fallback'
+    assert not any('.an-backup-' in p for p in fs.entries)
+    original_rename=fs.rename
+    def fail_install(src,dest):
+        if '/.an-upload-' in src: raise OSError('install failed')
+        return original_rename(src,dest)
+    fs.rename=fail_install
+    with pytest.raises(tx.PublishError,match='復元しました'):
+        tx.upload_sftp(cfg,{'index.html':b'bad'},{},lambda *args:None)
+    assert fs.entries['/journal/index.html']==b'fallback'
     authenticated.clear();cfg['fingerprint']='SHA256:wrong'
     with pytest.raises(tx.PublishError,match='ホスト鍵'):tx.upload_sftp(cfg,{'x':b'x'},{},lambda *args:None)
     assert not authenticated
@@ -228,3 +237,34 @@ def test_public_repository_is_rejected_before_content_upload(monkeypatch):
         with pytest.raises(tx.PublishError,match='非公開'):
             tx.upload_github({'owner':'o','repo':'public-program','branch':'main','directory':''},{'index.html':b'private data'},{'token':'secret'},lambda *args:None)
         assert calls==[('GET','/repos/o/public-program')]
+
+
+def test_root_catalog_links_and_legacy_url(workspace):
+    from bs4 import BeautifulSoup
+    from urllib.parse import urljoin, urlsplit
+    aid=prepared_article()
+    root=exporter.EXPORT/aid
+    metadata=json.loads((root/'public-metadata.json').read_text())
+    metadata['seo']={'public_path':'hardware/test-note'}
+    storage.dump(root/'public-metadata.json',metadata)
+    (root/'article.pdf').write_bytes(b'pdf')
+    catalog=exporter.EXPORT/'catalog'
+    (catalog/'assets').mkdir(parents=True)
+    (catalog/'assets/catalog.css').write_text('body{}')
+    (catalog/'assets/logo.png').write_bytes(b'image')
+    (catalog/'catalog.pdf').write_bytes(b'catalog pdf')
+    (catalog/'index.html').write_text(f'<html><head><link rel="stylesheet" href="assets/catalog.css"></head><body><h1>TOP</h1><img src="assets/logo.png"><a href="../{aid}/index.html">Article</a><a href="../{aid}/article.pdf">PDF</a><a href="catalog.pdf">Catalog PDF</a><a href="https://example.org/">External</a></body></html>')
+    storage.dump(catalog/'manifest.json',{'ids':[aid],'all_published':True})
+    plan=pub.prepare(request(aid)|{'include_catalog':True})
+    files=pub.PLANS[plan['id']]['files']
+    top=BeautifulSoup(files['index.html'],'html.parser')
+    assert top.h1.text=='TOP' and not top.select('meta[http-equiv="refresh"]')
+    assert top.select_one('a')['href']=='hardware/test-note/index.html'
+    for page in ('index.html','catalog/index.html'):
+        soup=BeautifulSoup(files[page],'html.parser')
+        for node in soup.select('[href],[src]'):
+            link=node.get('href',node.get('src'))
+            resolved=urlsplit(urljoin('https://example.test/'+page,link))
+            if resolved.hostname=='example.test': assert resolved.path.lstrip('/') in files
+    with pytest.raises(HTTPException,match='掲載した記事'):
+        pub.prepare(request(aid)|{'include_catalog':True,'ids':[]})

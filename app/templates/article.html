@@ -3,6 +3,9 @@
 <title>{{ seo.title }} | {{ seo.company }}</title>
 <meta name="description" content="{{ seo.description }}"><meta name="author" content="{{ meta.author }}"><meta name="robots" content="{{ seo.robots }}">
 {% if seo.canonical %}<link rel="canonical" href="{{ seo.canonical }}"><meta property="og:url" content="{{ seo.canonical }}">{% endif %}
+{% set share_image = seo.canonical.rstrip('/') + '/ogp.png' if seo.canonical and seo.canonical.endswith('/') else (seo.canonical.rsplit('/',1)[0] + '/ogp.png' if seo.canonical else 'ogp.png') %}
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:type" content="image/png"><meta property="og:image:alt" content="{{ seo.title }}">
+<meta name="twitter:title" content="{{ seo.title }}"><meta name="twitter:description" content="{{ seo.description }}"><meta name="twitter:image" content="{{ share_image }}"><meta name="twitter:image:alt" content="{{ seo.title }}">
 <meta property="og:type" content="article"><meta property="og:title" content="{{ seo.title }}"><meta property="og:description" content="{{ seo.description }}"><meta property="og:site_name" content="{{ seo.company }}"><meta property="og:image" content="{{ seo.canonical.rstrip('/') + '/ogp.png' if seo.canonical and seo.canonical.endswith('/') else (seo.canonical.rsplit('/',1)[0] + '/ogp.png' if seo.canonical else 'ogp.png') }}"><meta name="twitter:card" content="summary_large_image">
 <meta property="article:published_time" content="{{ seo.published_at }}"><meta property="article:modified_time" content="{{ seo.modified_at }}">
 {% if seo.google_verification %}<meta name="google-site-verification" content="{{ seo.google_verification }}">{% endif %}{% if seo.bing_verification %}<meta name="msvalidate.01" content="{{ seo.bing_verification }}">{% endif %}
@@ -14,13 +17,23 @@
 </head><body class="document {{ meta.pdf_template if printing else '' }} {{ 'cover' if meta.cover and printing else '' }}">
 <header class="brand">{% if config.logo %}<img src="assets/{{ config.logo }}" alt="" style="max-height:40px;max-width:140px;vertical-align:middle;margin-right:12px">{% endif %}{{ config.company }}{% if config.subtitle %} <span>{{ config.subtitle }}</span>{% endif %}</header>
 <div class="document-layout"><main>
-{% if seo.base_url %}<nav aria-label="パンくず"><a href="{{ seo.base_url }}/catalog/index.html">{{ seo.company }}</a> / {{ meta.title }}</nav>{% endif %}
+{% if seo.base_url %}<nav aria-label="パンくず"><a href="{{ seo.base_url }}/">{{ seo.company }}</a> / {{ meta.title }}</nav>{% endif %}
 <header class="article-heading"><div class="article-emoji">{{ meta.emoji }}</div><h1>{{ meta.title }}</h1><p>{% if seo.author_url %}<a href="{{ seo.author_url }}">{{ meta.author }}</a>{% else %}{{ meta.author }}{% endif %} · <time datetime="{{ seo.published_at }}">{{ seo.published_at[:10] }}</time> / 更新 <time datetime="{{ seo.modified_at }}">{{ seo.modified_at[:10] }}</time></p><p>{{ meta.category }}　{{ meta.tags|join(' · ') }}</p>
 {% if seo.cover_image %}<img src="{{ seo.cover_image }}" alt="{{ seo.images.get(seo.cover_image, {}).get('alt',meta.title) }}" width="{{ seo.cover_width }}" height="{{ seo.cover_height }}" style="max-width:100%;height:auto" fetchpriority="high">{% endif %}
 {% if printing and meta.pdf_template != 'journal' %}<p>文書番号 {{ meta.document_number }}　Revision {{ meta.revision }}</p>{% endif %}
 {% if printing and meta.pdf_template == 'research' %}<p>{{ meta.affiliation }}</p><h2>概要</h2><p>{{ meta.abstract }}</p>{% endif %}</header>
 {% if printing and meta.pdf_template != 'journal' %}<nav class="print-toc"><h2>目次</h2>{% for item in toc %}<p><a href="#{{ item.id }}">{{ item.text }}</a></p>{% endfor %}</nav>{% endif %}
 <article class="znc">{{ body|safe }}</article>
+{% if not printing and meta.status == 'published' %}
+<section class="article-share" aria-label="記事を共有">
+<h2>この記事を共有</h2>
+{% if seo.canonical %}<div class="share-links">
+<a class="share-x" href="https://x.com/intent/tweet?{{ {'text':seo.title,'url':seo.canonical}|urlencode }}" target="_blank" rel="noopener noreferrer">Xに投稿</a>
+<a class="share-facebook" href="https://www.facebook.com/sharer/sharer.php?{{ {'u':seo.canonical}|urlencode }}" target="_blank" rel="noopener noreferrer">Facebookでシェア</a>
+</div>{% endif %}
+<a class="share-image" href="ogp.png" download="{{ meta.id }}-ogp.png">投稿用画像を保存</a>
+<p>画像を直接添付する場合は、保存した画像を投稿画面で選択してください。</p>
+</section>{% endif %}
 <footer>{% if has_pdf %}<a href="article.pdf">PDFダウンロード</a>{% endif %} · <a href="index.md">Markdown</a> · <a href="article.json">JSON</a> · <a href="citation.bib">引用情報</a>{% if seo.license %}<p>ライセンス: {{ seo.license }}</p>{% endif %} {% if config.back_url %}<a href="{{ config.back_url }}">記事一覧へ戻る</a>{% endif %}</footer>
 </main><aside class="toc"><strong>目次</strong>{% for item in toc %}<a href="#{{ item.id }}" style="padding-left:{{ (item.level-1)*8 }}px">{{ item.text }}</a>{% endfor %}</aside></div>
 </body></html>

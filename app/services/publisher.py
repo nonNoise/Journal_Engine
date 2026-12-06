@@ -143,6 +143,8 @@ def prepare(data):
                 if not record.is_file(): raise HTTPException(400,'記事一覧を再出力してください')
                 catalog_info=json.loads(record.read_text('utf-8'))
                 if not catalog_info.get('all_published') or any(store.read(i)['metadata']['status']!='published' for i in catalog_info['ids']): raise HTTPException(400,'記事一覧に下書きが含まれています。公開記事だけで一覧を再出力してください')
+                missing=set(catalog_info['ids'])-set(routes)
+                if missing: raise HTTPException(400,'リンク切れを防ぐため、記事一覧に掲載した記事も送信対象に選択してください: '+', '.join(sorted(missing)))
                 for name in ('index.html','catalog.pdf'):
                     file=store.safe(catalog,name)
                     if file.is_file():
@@ -156,8 +158,21 @@ def prepare(data):
                                     if href.startswith('../'+article_id+'/'): a['href']='../'+route+'/'+href.split('/',2)[2]
                             content=str(soup).encode('utf-8')
                         add('catalog/'+name,content)
+                        if name=='index.html':
+                            # Keep the old catalog URL working, but serve the actual page at the root.
+                            from urllib.parse import urlsplit
+                            top=BeautifulSoup(content,'html.parser')
+                            for node in top.select('[href], [src]'):
+                                for attr in ('href','src'):
+                                    value=node.get(attr)
+                                    if not value or value.startswith(('#','/')): continue
+                                    parsed=urlsplit(value)
+                                    if parsed.scheme or parsed.netloc: continue
+                                    node[attr]=value[3:] if value.startswith('../') else 'catalog/'+value
+                            canonical=top.select_one('link[rel="canonical"]')
+                            if canonical: canonical['href']=settings()['base_url'].rstrip('/')+'/'
+                            add('index.html',str(top).encode('utf-8'))
                 collect(store.safe(catalog,'assets'),'catalog/assets/')
-                add('index.html',b'<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=catalog/index.html"><a href="catalog/index.html">Journal</a>')
             add('.nojekyll',b'')
     if not files: raise HTTPException(400,'送信対象がありません')
     job_id=secrets.token_urlsafe(24)

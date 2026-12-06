@@ -17,7 +17,7 @@ def generate(meta,seo,images):
     if seo['technical']: article['about']=[{'@type':'Thing','name':v} for v in seo['technical'].values() if v]
     graph=[article]
     if seo['base_url'] and url:
-        graph.append({'@type':'BreadcrumbList','itemListElement':[{'@type':'ListItem','position':1,'name':seo['company'],'item':seo['base_url']+'/catalog/index.html'},{'@type':'ListItem','position':2,'name':meta['title'],'item':url}]})
+        graph.append({'@type':'BreadcrumbList','itemListElement':[{'@type':'ListItem','position':1,'name':seo['company'],'item':seo['base_url']+'/'},{'@type':'ListItem','position':2,'name':meta['title'],'item':url}]})
     for d in seo['datasets']:
         item={'@type':'Dataset','name':d['name'],'description':d['description'],'creator':{'@type':'Person','name':d.get('creator') or meta['author']},
               'datePublished':d.get('date') or seo['published_at'],

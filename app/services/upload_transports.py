@@ -77,8 +77,18 @@ def upload_sftp(config, files, credentials, progress):
                         raise PublishError('アップロード後のファイルサイズが一致しません。')
                     if exists:
                         try: sftp.posix_rename(temporary,target)
-                        except OSError as exc:
-                            raise PublishError('サーバーが安全な上書き（posix-rename）に対応していません。既存ファイルは削除しません。') from exc
+                        except OSError:
+                            backup=posixpath.join(posixpath.dirname(target),'.an-backup-'+uuid.uuid4().hex)
+                            sftp.rename(target,backup)
+                            try:
+                                sftp.rename(temporary,target)
+                            except OSError as exc:
+                                try:
+                                    sftp.rename(backup,target)
+                                except OSError as restore_exc:
+                                    raise PublishError('上書きと復元に失敗しました。元ファイルの退避先: '+backup) from restore_exc
+                                raise PublishError('上書きに失敗したため元ファイルを復元しました。') from exc
+                            sftp.remove(backup)
                     else:
                         sftp.rename(temporary,target)
                 finally:
