@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="assets/vendor/font.css"><link rel="stylesheet" href="assets/vendor/zenn.css"><link rel="stylesheet" href="assets/vendor/katex.css"><link rel="stylesheet" href="assets/article.css">
 {% if printing %}<link rel="stylesheet" href="assets/print.css">{% endif %}
 </head><body class="document {{ meta.pdf_template if printing else '' }} {{ 'cover' if meta.cover and printing else '' }}">
-<header class="brand">{% if config.logo %}<img src="assets/{{ config.logo }}" alt="" style="max-height:40px;max-width:140px;vertical-align:middle;margin-right:12px">{% endif %}{{ config.company }}{% if config.subtitle %} <span>{{ config.subtitle }}</span>{% endif %}</header>
+<header class="brand"><a class="brand-home" href="{{ seo.base_url + '/' if seo.base_url else '../' * (seo.public_path.split('/')|length) + 'index.html' }}" aria-label="TOPページへ戻る">{% if config.logo %}<img src="assets/{{ config.logo }}" alt="" style="max-height:40px;max-width:140px;vertical-align:middle;margin-right:12px">{% endif %}{{ config.company }}{% if config.subtitle %} <span>{{ config.subtitle }}</span>{% endif %}</a></header>
 <div class="document-layout"><main>
 {% if seo.base_url %}<nav aria-label="パンくず"><a href="{{ seo.base_url }}/">{{ seo.company }}</a> / {{ meta.title }}</nav>{% endif %}
 <header class="article-heading"><div class="article-emoji">{{ meta.emoji }}</div><h1>{{ meta.title }}</h1><p>{% if seo.author_url %}<a href="{{ seo.author_url }}">{{ meta.author }}</a>{% else %}{{ meta.author }}{% endif %} · <time datetime="{{ seo.published_at }}">{{ seo.published_at[:10] }}</time> / 更新 <time datetime="{{ seo.modified_at }}">{{ seo.modified_at[:10] }}</time></p><p>{{ meta.category }}　{{ meta.tags|join(' · ') }}</p>
