@@ -135,17 +135,20 @@ def test_github_atomic_commit_and_conflict(monkeypatch):
             assert calls[-1][2]=={'sha':'commit','force':False}
 
 class FakeSFTP:
-    def __init__(self):self.entries={'/':None};self.fail_replace=False
+    def __init__(self):self.entries={'/':None};self.fail_replace=False;self.writes=0;self.stats=[]
     def __enter__(self):return self
     def __exit__(self,*args):pass
     def get_channel(self):return SimpleNamespace(settimeout=lambda value:None)
     def lstat(self,path):
+        self.stats.append(path)
         if path not in self.entries:raise FileNotFoundError(path)
         data=self.entries[path]
         return SimpleNamespace(st_mode=stat.S_IFDIR if data is None else stat.S_IFREG,st_size=len(data or b''))
     stat=lstat
     def mkdir(self,path):self.entries[path]=None
     def file(self,path,mode):
+        if mode=='rb': return io.BytesIO(self.entries[path])
+        self.writes+=1
         assert 'w' in mode and 'x' in mode
         parent=self
         class Writer(io.BytesIO):
@@ -175,8 +178,28 @@ def test_sftp_pinned_key_order_and_safe_overwrite(monkeypatch):
     tx.upload_sftp(cfg,{'index.html':b'html','assets/a.css':b'css'},{},lambda n,p:progress.append(p))
     assert progress==['assets/a.css','index.html']
     assert fs.entries['/journal/index.html']==b'html'
+    writes=fs.writes
+    progress.clear();fs.stats.clear()
+    result=tx.upload_sftp(cfg,{'index.html':b'html','assets/a.css':b'css'},{},lambda n,p:progress.append((n,p)))
+    assert result['uploaded']==0 and result['skipped']==2
+    assert fs.writes==writes and progress[-1]==(2,'index.html')
+    assert fs.stats.count('/journal')==1
+    # Same-size remote edits and deleted remote files must not be skipped.
+    fs.entries['/journal/index.html']=b'evil'
+    del fs.entries['/journal/assets/a.css']
+    result=tx.upload_sftp(cfg,{'index.html':b'html','assets/a.css':b'css'},{},lambda *args:None)
+    assert result['uploaded']==2 and result['skipped']==0
+    assert fs.entries['/journal/index.html']==b'html'
     tx.upload_sftp(cfg,{'index.html':b'updated'},{},lambda *args:None)
     assert fs.entries['/journal/index.html']==b'updated'
+    original_file=fs.file
+    def write_only(path,mode):
+        if mode=='rb': raise PermissionError('write only')
+        return original_file(path,mode)
+    fs.file=write_only
+    result=tx.upload_sftp(cfg,{'index.html':b'updated'},{},lambda *args:None)
+    assert result['uploaded']==1 and result['skipped']==0
+    fs.file=original_file
     fs.fail_replace=True
     tx.upload_sftp(cfg,{'index.html':b'fallback'},{},lambda *args:None)
     assert fs.entries['/journal/index.html']==b'fallback'

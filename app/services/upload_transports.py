@@ -1,4 +1,9 @@
 """Network adapters. Credentials stay in memory and are never logged."""
+import io
+import json
+import shlex
+import zipfile
+from pathlib import Path
 import base64
 import hashlib
 import posixpath
@@ -29,11 +34,12 @@ class PinnedHostKey(paramiko.MissingHostKeyPolicy):
         if fingerprint(key)!=self.expected:
             raise PublishError('SSHホスト鍵が登録値と一致しません。接続先を確認してください。')
 
-def _mkdir_checked(sftp, path):
+def _mkdir_checked(sftp, path, checked=None):
     current='/'
     for part in path.strip('/').split('/'):
         if not part: continue
         current=posixpath.join(current,part)
+        if checked is not None and current in checked: continue
         try:
             info=sftp.lstat(current)
         except FileNotFoundError:
@@ -41,12 +47,53 @@ def _mkdir_checked(sftp, path):
             info=sftp.lstat(current)
         if not stat.S_ISDIR(info.st_mode):
             raise PublishError('送信先にディレクトリー以外（シンボリックリンク等）があります。')
+        if checked is not None: checked.add(current)
+
+def _upload_zip(client, sftp, config, files, progress):
+    # Probe before uploading anything. SFTP-only accounts keep the existing path.
+    try:
+        _,out,err=client.exec_command("python3 -c "+shlex.quote("import sys,zipfile,hashlib; print('AN_ZIP_OK' if sys.version_info >= (3,8) else 'OLD')"),timeout=15)
+        ready=out.read(128).strip()==b'AN_ZIP_OK'
+        code=out.channel.recv_exit_status()
+        out.close();err.close()
+        if not ready or code: return None
+    except (AttributeError,OSError,paramiko.SSHException): return None
+    progress(0,'公開ファイルをZIPにまとめています')
+    buffer=io.BytesIO()
+    with zipfile.ZipFile(buffer,'w',zipfile.ZIP_DEFLATED,compresslevel=3) as archive:
+        for name,content in files.items(): archive.writestr(name,content)
+    packed=buffer.getvalue()
+    remote=posixpath.join(config['remote_dir'],'.an-bundle-'+uuid.uuid4().hex+'.zip')
+    try:
+        with sftp.file(remote,'wx') as handle:
+            handle.set_pipelined(True)
+            for offset in range(0,len(packed),262144):
+                handle.write(packed[offset:offset+262144])
+                sent=min(offset+262144,len(packed))
+                progress(0,f'ZIP送信中 {sent/1048576:.1f} / {len(packed)/1048576:.1f} MB')
+        progress(0,'サーバーでZIPを検証・展開・差分反映中')
+        worker=Path(__file__).with_name('ssh_zip_worker.py').read_text('utf-8')
+        command='python3 -c '+shlex.quote(worker)+' '+shlex.quote(remote)+' '+shlex.quote(config['remote_dir'])+' '+hashlib.sha256(packed).hexdigest()
+        _,out,err=client.exec_command(command,timeout=300)
+        response=out.read(4096)
+        code=out.channel.recv_exit_status()
+        out.close();err.close()
+        if code: raise PublishError('ZIP展開・反映に失敗しました。途中まで反映されている場合があります。送信先の権限・空き容量を確認して再送してください。')
+        result=json.loads(response)
+        progress(len(files),'ZIP送信・展開完了')
+        return dict(message=f"ZIP送信完了: {result['uploaded']}ファイルを更新、変更のない{result['skipped']}ファイルを省略しました。",**result,archive_bytes=len(packed),method='zip')
+    finally:
+        try: sftp.remove(remote)
+        except OSError: pass
+
 
 def upload_sftp(config, files, credentials, progress):
     client=paramiko.SSHClient()
     # Check the exact pinned host key before any authentication attempt.
     client.set_missing_host_key_policy(PinnedHostKey(config['fingerprint']))
     count=0
+    uploaded=0
+    skipped=0
     try:
         client.connect(config['host'],port=config['port'],username=config['username'],
                        key_filename=config['key_file'] or None,
@@ -56,12 +103,15 @@ def upload_sftp(config, files, credentials, progress):
                        timeout=20,banner_timeout=20,auth_timeout=20)
         with client.open_sftp() as sftp:
             sftp.get_channel().settimeout(60)
-            _mkdir_checked(sftp,config['remote_dir'])
+            checked_dirs=set()
+            _mkdir_checked(sftp,config['remote_dir'],checked_dirs)
+            zipped=_upload_zip(client,sftp,config,files,progress)
+            if zipped is not None: return zipped
             # Entry pages and indexes are replaced after their dependent assets.
             order=sorted(files,key=lambda p:(p.endswith(('.html','articles.json')),p))
             for path in order:
                 target=posixpath.join(config['remote_dir'],path)
-                _mkdir_checked(sftp,posixpath.dirname(target))
+                _mkdir_checked(sftp,posixpath.dirname(target),checked_dirs)
                 try:
                     existing=sftp.lstat(target)
                     if not stat.S_ISREG(existing.st_mode):
@@ -69,6 +119,26 @@ def upload_sftp(config, files, credentials, progress):
                     exists=True
                 except FileNotFoundError:
                     exists=False
+                if exists and existing.st_size==len(files[path]):
+                    # Compare actual bytes, not timestamps: detect edits by other upload tools too.
+                    digest=hashlib.sha256()
+                    readable=True
+                    try:
+                        with sftp.file(target,'rb') as handle:
+                            remaining=len(files[path])+1
+                            while remaining:
+                                chunk=handle.read(min(256*1024,remaining))
+                                if not chunk: break
+                                remaining-=len(chunk)
+                                digest.update(chunk)
+                    except OSError:
+                        # Write-only destinations retain the original upload behavior.
+                        readable=False
+                    if readable and digest.digest()==hashlib.sha256(files[path]).digest():
+                        skipped+=1
+                        count+=1
+                        progress(count,path)
+                        continue
                 temporary=posixpath.join(posixpath.dirname(target),'.an-upload-'+uuid.uuid4().hex)
                 try:
                     with sftp.file(temporary,'wx') as handle:
@@ -94,9 +164,10 @@ def upload_sftp(config, files, credentials, progress):
                 finally:
                     try: sftp.remove(temporary)
                     except OSError: pass
+                uploaded+=1
                 count+=1
                 progress(count,path)
-        return dict(message=f'{count}ファイルをSFTPで送信しました。',uploaded=count)
+        return dict(message=f'SFTP完了: {uploaded}ファイルを送信、変更のない{skipped}ファイルを省略しました。',uploaded=uploaded,skipped=skipped)
     except PublishError:
         raise
     except paramiko.AuthenticationException as exc:
