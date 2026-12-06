@@ -9,3 +9,5 @@
 .seo-settings textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--border);border-radius:6px}.seo-settings fieldset{margin:14px 0;padding:16px;border:1px solid var(--border)}.seo-settings [role=tablist],.seo-actions{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}.search-preview{padding:18px;background:var(--bg);border:1px solid var(--border);border-radius:8px}.search-preview h3{color:#2157ab;margin:8px 0}.seo-warning{color:#9b650c}.seo-error{color:#ba3047}.seo-ok{color:#17815e}
 
 .dialog-heading{position:sticky;top:0;z-index:3;background:var(--surface)}
+
+.app-info{padding:14px;background:var(--bg);border:1px solid var(--border);border-radius:8px;margin-bottom:18px}.app-info p{font-size:12px;margin:6px 0;overflow-wrap:anywhere}#app-version{white-space:nowrap}

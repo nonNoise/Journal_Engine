@@ -45,6 +45,7 @@ async def local_only(request: Request, call_next):
     except ValueError:
         return JSONResponse({'detail':'Invalid content length'},400)
     response = await call_next(request)
+    if request.url.path=='/' or request.url.path.startswith(('/api/','/static/')): response.headers['Cache-Control']='no-store'
     response.headers['X-Content-Type-Options']='nosniff'
     response.headers['Referrer-Policy']='no-referrer'
     response.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
@@ -60,7 +61,14 @@ def index():
 
 @app.get('/api/session')
 def session():
-    return dict(token=TOKEN, settings=settings(), instance=INSTANCE_ID)
+    import hashlib
+    version=json.loads((ROOT/'package.json').read_text('utf-8'))['version']
+    digest=hashlib.sha256()
+    paths=[ROOT/'app/static/vendor/editor.js']+sorted((ROOT/'app').rglob('*.py'))+sorted((ROOT/'app/templates').glob('*.html'))
+    for path in paths:
+        if path.is_file(): digest.update(path.read_bytes())
+    return dict(token=TOKEN, settings=settings(), instance=INSTANCE_ID,
+                app_info=dict(version=version,build=digest.hexdigest()[:8],root=str(ROOT),data=str(DATA)))
 
 @app.get('/api/trash')
 def trash():
