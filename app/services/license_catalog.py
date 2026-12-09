@@ -41,4 +41,11 @@ def write_page(stage, config, article=False):
     store.atomic(stage/'licenses.html',ex.ENV.get_template('licenses.html').render(config=config,license_groups=rows))
     if config.get('footer_banner'):
         source=store.safe(ex.ROOT/'app/static/branding',config['footer_banner'])
-        store.atomic(stage/'assets'/source.name,source.read_bytes())
+        import io
+        from PIL import Image, ImageOps
+        with Image.open(source) as original:
+            image=ImageOps.exif_transpose(original).convert('RGBA')
+            image.thumbnail((234,60),Image.Resampling.LANCZOS)
+            output=io.BytesIO()
+            image.save(output,format='WEBP',quality=82,method=6)
+            store.atomic(stage/'assets/footer-banner.webp',output.getvalue())

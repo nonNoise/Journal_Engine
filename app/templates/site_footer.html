@@ -1,4 +1,3 @@
 {% if not printing %}<footer class="site-footer" aria-label="サイトフッター">
-{% if generated_at %}<p class="footer-updated">最終更新：<time datetime="{{ generated_at_iso }}">{{ generated_at }} JST</time></p>{% endif %}
-{% if config.footer_banner %}{% if config.footer_banner_url %}<a class="footer-banner" href="{{ config.footer_banner_url }}">{% else %}<span class="footer-banner">{% endif %}<img src="assets/{{ config.footer_banner }}" alt="{{ config.footer_banner_alt or 'バナー' }}" loading="lazy">{% if config.footer_banner_url %}</a>{% else %}</span>{% endif %}{% endif %}
+{% if config.footer_banner %}{% if config.footer_banner_url %}<a class="footer-banner" href="{{ config.footer_banner_url }}">{% else %}<span class="footer-banner">{% endif %}<img src="assets/footer-banner.webp" alt="{{ config.footer_banner_alt or 'バナー' }}" loading="lazy">{% if config.footer_banner_url %}</a>{% else %}</span>{% endif %}{% endif %}
 {% if config.footer_license_enabled %}<a class="footer-license" href="licenses.html">{{ config.footer_license_label or 'ライセンス' }}</a>{% endif %}</footer>{% endif %}
