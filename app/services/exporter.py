@@ -164,6 +164,8 @@ def export(aid, kind, version):
                 if source.suffix.lower() not in ('.png','.jpg','.jpeg','.webp'):
                     raise HTTPException(400,'ロゴはPNG/JPEG/WebPを指定してください')
                 shutil.copy2(source, stage/'assets'/source.name)
+            from app.services.license_catalog import write_page
+            write_page(stage,settings(),article=True)
             from app.services.seo.publication import build
             from app.services.seo.sitemap_generator import build as site_build,snapshots
             from app.services.seo.static_renderer import render as render_static

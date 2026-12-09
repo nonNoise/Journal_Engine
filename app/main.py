@@ -331,6 +331,18 @@ async def import_logo(file: UploadFile=File(...)):
 @app.put('/api/settings')
 def put_settings(data: dict=Body(...)):
     values=settings() | {k:v for k,v in data.items() if k in settings()}
+    if not isinstance(values['footer_license_enabled'],bool): raise HTTPException(422,'ライセンスリンク表示の指定が不正です')
+    for key,limit in (('footer_banner',200),('footer_banner_url',2000),('footer_banner_alt',200),('footer_license_label',80)):
+        if not isinstance(values[key],str) or len(values[key])>limit: raise HTTPException(422,'フッター設定が不正です')
+    banner=values['footer_banner']
+    if banner:
+        if '/' in banner or '\\' in banner: raise HTTPException(422,'バナー画像は参照して取り込んでください')
+        file=s.safe(ROOT/'app/static/branding',banner)
+        if file.suffix.lower() not in ('.png','.jpg','.jpeg','.webp') or not file.is_file(): raise HTTPException(422,'バナー画像は参照して取り込んでください')
+    link=values['footer_banner_url']
+    parsed=urlparse(link)
+    if link and (parsed.scheme not in ('http','https') or not parsed.hostname or parsed.username or parsed.password or any(c.isspace() for c in link)):
+        raise HTTPException(422,'バナーのリンク先はhttp/httpsのURLで指定してください')
     analytics=values['google_analytics_id']
     if not isinstance(analytics,str) or len(analytics)>20000: raise HTTPException(422,'Google Analyticsの設定が不正です')
     analytics=analytics.strip()

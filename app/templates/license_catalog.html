@@ -1,7 +1,7 @@
-<footer class="license-section" aria-label="使用ライブラリとライセンス">
-<details{% if printing %} open{% endif %}><summary>使用ライブラリとライセンス <span>{{ license_groups|map(attribute='rows')|map('length')|sum }}件</span></summary>
+<section class="license-section" aria-label="使用ライブラリとライセンス">
+<p>{{ license_groups|map(attribute='rows')|map('length')|sum }}ライブラリ</p>
 <p>このサイトの表示・記事生成に使用したライブラリと、その依存ライブラリです。各ライブラリの権利は各権利者に帰属します。記事本文のライセンスとは別です。</p>
 {% for group in license_groups %}<h3>{{ group.title }}</h3><div class="license-table-wrap"><table><thead><tr><th scope="col">ライブラリ</th><th scope="col">バージョン</th><th scope="col">ライセンス</th>{% if not printing %}<th scope="col">原文</th>{% endif %}</tr></thead><tbody>
 {% for library in group.rows %}<tr><th scope="row">{{ library.name }}</th><td>{{ library.version }}</td><td>{{ library.license }}</td>{% if not printing %}<td>{% for notice in library.notices %}<a href="{{ notice.url }}" target="_blank" rel="noopener">{{ notice.name }}</a>{% else %}—{% endfor %}</td>{% endif %}</tr>{% endfor %}
 </tbody></table></div>{% endfor %}
-</details></footer>
+</section>

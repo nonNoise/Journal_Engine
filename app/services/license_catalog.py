@@ -23,3 +23,22 @@ def load(root):
             rows.append(dict(name=name,version=version,license=license,notices=links))
         groups.append(dict(title=title,rows=rows))
     return groups
+
+
+def footer_settings(config):
+    defaults=dict(footer_banner='',footer_banner_url='',footer_banner_alt='',footer_license_enabled=True,footer_license_label='ライセンス')
+    return {key:config.get(key,value) for key,value in defaults.items() if config.get(key,value)!=value}
+
+
+def write_page(stage, config, article=False):
+    from app.services import exporter as ex, storage as store
+    rows=load(ex.ROOT)
+    if article:
+        for group in rows:
+            for row in group['rows']:
+                for notice in row['notices']:
+                    notice['url']=notice['url'].replace('assets/licenses/','assets/vendor/licenses/',1)
+    store.atomic(stage/'licenses.html',ex.ENV.get_template('licenses.html').render(config=config,license_groups=rows))
+    if config.get('footer_banner'):
+        source=store.safe(ex.ROOT/'app/static/branding',config['footer_banner'])
+        store.atomic(stage/'assets'/source.name,source.read_bytes())

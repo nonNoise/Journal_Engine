@@ -16,4 +16,4 @@
 {% if article.pdf or (article.status == 'published' and article.public_url) or not article.html %}<div class="card-actions">
 {% if not article.html %}<span class="date">記事HTML未出力</span>{% endif %}{% if article.pdf %}<a href="{{ article.pdf }}" aria-label="{{ article.title }}のPDF">PDF</a>{% endif %}
 {% if article.status == 'published' and article.public_url %}<nav class="social-links" aria-label="{{ article.title }}を共有"><a href="https://x.com/intent/tweet?{{ {'text':article.title,'url':article.public_url}|urlencode }}" target="_blank" rel="noopener noreferrer" aria-label="{{ article.title }}をXで共有">X</a><a href="https://www.facebook.com/sharer/sharer.php?{{ {'u':article.public_url}|urlencode }}" target="_blank" rel="noopener noreferrer" aria-label="{{ article.title }}をFacebookで共有">Facebook</a></nav>{% endif %}
-</div>{% endif %}{% endif %}</article>{% else %}<p>掲載記事はありません。</p>{% endfor %}</section>{% if license_groups %}{% include 'license_catalog.html' %}{% endif %}</main></body></html>
+</div>{% endif %}{% endif %}</article>{% else %}<p>掲載記事はありません。</p>{% endfor %}</section>{% include 'site_footer.html' %}</main></body></html>

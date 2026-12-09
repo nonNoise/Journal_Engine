@@ -110,7 +110,8 @@ def build(article,html,manifest,stage,kind,config,export_root):
         with Image.open(stage/'ogp.png') as img: img.thumbnail((64,64));img.save(stage/'favicon.png')
     graph=structured_data.generate(meta,seo,images)
     public={k:meta[k] for k in ('id','title','created_at','updated_at','emoji','category','tags','status','author')}
-    public.update(google_analytics_id=config.get('google_analytics_id',''),url_policy=2,seo=seo,images=images,version=article['version'],has_pdf=kind in ('pdf','all'))
+    from app.services.license_catalog import footer_settings
+    public.update(footer_settings=footer_settings(config),google_analytics_id=config.get('google_analytics_id',''),url_policy=2,seo=seo,images=images,version=article['version'],has_pdf=kind in ('pdf','all'))
     # Never serialize the source metadata or original Markdown here.
     store.atomic(stage/'index.md',markdown_export(soup,meta['title']))
     store.dump(stage/'article.json',dict(schema_version=1,**public,body_html=str(soup),body_text=soup.get_text('\n',strip=True),structured_data=graph))
