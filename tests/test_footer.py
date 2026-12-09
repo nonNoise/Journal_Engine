@@ -18,6 +18,8 @@ def test_footer_page_banner_and_upload_links(client):
     for folder in (exporter.EXPORT/aid,exporter.EXPORT/'catalog'):
         soup=BeautifulSoup((folder/'index.html').read_text('utf-8'),'html.parser')
         assert not soup.select('.license-table-wrap')
+        stamp=soup.select_one('.footer-updated time')
+        assert stamp and stamp['datetime'].endswith('+09:00') and stamp.text.endswith('JST')
         assert soup.select_one('.footer-banner')['href']=='https://example.org/about'
         assert soup.select_one('.footer-banner img')['alt']=='会社紹介'
         assert soup.select_one('.footer-license').text=='利用ライブラリ'
@@ -33,7 +35,8 @@ def test_footer_page_banner_and_upload_links(client):
             if resolved.hostname=='local.example': assert unquote(resolved.path.lstrip('/')) in files
     client.put('/api/settings',json={'footer_license_enabled':False,'footer_banner':''})
     plan=publisher.prepare(dict(target='github',mode='public',ids=[aid],include_catalog=True,config={'github':{'owner':'owner','repo':'journal'}}))
-    assert not BeautifulSoup(publisher.PLANS[plan['id']]['files']['index.html'],'html.parser').select('.site-footer')
+    assert not BeautifulSoup(publisher.PLANS[plan['id']]['files']['index.html'],'html.parser').select('.footer-banner,.footer-license')
+    assert BeautifulSoup(publisher.PLANS[plan['id']]['files']['index.html'],'html.parser').select_one('.footer-updated')
 
 
 def test_footer_invalid_settings(client):

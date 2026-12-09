@@ -14,6 +14,12 @@ from app.services.storage import LOCK, folder, read, safe, dump, atomic
 from app.services.markdown_renderer import render
 from app.services.file_operations import retry_io
 
+def generation_stamp():
+    from datetime import datetime, timezone, timedelta
+    now=datetime.now(timezone(timedelta(hours=9)))
+    return dict(generated_at=now.strftime('%Y/%m/%d %H:%M'),generated_at_iso=now.isoformat(timespec='seconds'))
+
+
 LOGGER = logging.getLogger(__name__)
 
 def cleanup_temporary(path):
@@ -171,7 +177,7 @@ def export(aid, kind, version):
             from app.services.seo.static_renderer import render as render_static
             rendered['html']=render_static(rendered['html'],stage)
             publication=build(article,rendered['html'],manifest,stage,kind,settings(),EXPORT)
-            common = dict(meta=meta, config=settings(), body=publication['body'], seo=publication['seo'],json_ld=publication['json_ld'], toc=rendered['toc'],
+            common = dict(**generation_stamp(),meta=meta, config=settings(), body=publication['body'], seo=publication['seo'],json_ld=publication['json_ld'], toc=rendered['toc'],
                           has_pdf=kind in ('pdf','all'))
             (stage/'assets/vendor/article.js').unlink(missing_ok=True)
             (stage/'assets/vendor/article.js.LEGAL.txt').unlink(missing_ok=True)

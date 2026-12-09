@@ -1,6 +1,5 @@
 """Export a selected article index; never publish article bodies implicitly."""
 import uuid
-from datetime import datetime
 from fastapi import HTTPException
 from app.config import settings
 from app.services import exporter as ex
@@ -47,7 +46,7 @@ def export_catalog(kind, ids):
                 source=store.safe(ex.ROOT/'app/static/branding',config['profile_avatar'])
                 store.atomic(assets/config['profile_avatar'],source.read_bytes())
             from app.services.license_catalog import load as load_licenses, write_page, footer_settings
-            values=dict(license_groups=load_licenses(ex.ROOT),config=config,articles=rows,generated_at=datetime.now().astimezone().strftime('%Y-%m-%d %H:%M'),has_pdf=kind in ('pdf','all'))
+            values=dict(license_groups=load_licenses(ex.ROOT),config=config,articles=rows,**ex.generation_stamp(),has_pdf=kind in ('pdf','all'))
             write_page(stage,config)
             template=ex.ENV.get_template('catalog.html')
             store.atomic(stage/'index.html',template.render(**values,printing=False))
