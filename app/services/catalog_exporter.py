@@ -46,7 +46,8 @@ def export_catalog(kind, ids):
             if config['profile_enabled'] and config['profile_avatar']:
                 source=store.safe(ex.ROOT/'app/static/branding',config['profile_avatar'])
                 store.atomic(assets/config['profile_avatar'],source.read_bytes())
-            values=dict(config=config,articles=rows,generated_at=datetime.now().astimezone().strftime('%Y-%m-%d %H:%M'),has_pdf=kind in ('pdf','all'))
+            from app.services.license_catalog import load as load_licenses
+            values=dict(license_groups=load_licenses(ex.ROOT),config=config,articles=rows,generated_at=datetime.now().astimezone().strftime('%Y-%m-%d %H:%M'),has_pdf=kind in ('pdf','all'))
             template=ex.ENV.get_template('catalog.html')
             store.atomic(stage/'index.html',template.render(**values,printing=False))
             store.dump(stage/'manifest.json',dict(google_analytics_id=config.get('google_analytics_id',''),url_policy=2,ids=list(dict.fromkeys(ids)),all_published=all(r['status']=='published' for r in rows),base_url=config['base_url'].rstrip('/')))

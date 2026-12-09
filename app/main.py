@@ -63,12 +63,14 @@ def index():
 def session():
     import hashlib
     version=json.loads((ROOT/'package.json').read_text('utf-8'))['version']
+    info=ROOT/'app/static/vendor/build-info.json'
+    built_at=json.loads(info.read_text('utf-8')).get('built_at','') if info.is_file() else ''
     digest=hashlib.sha256()
     paths=[ROOT/'app/static/vendor/editor.js']+sorted((ROOT/'app').rglob('*.py'))+sorted((ROOT/'app/templates').glob('*.html'))
     for path in paths:
         if path.is_file(): digest.update(path.read_bytes())
     return dict(token=TOKEN, settings=settings(), instance=INSTANCE_ID,
-                app_info=dict(version=version,build=digest.hexdigest()[:8],root=str(ROOT),data=str(DATA)))
+                app_info=dict(version=version,updated_at=built_at,build=digest.hexdigest()[:8],root=str(ROOT),data=str(DATA)))
 
 @app.get('/api/trash')
 def trash():

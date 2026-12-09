@@ -20,3 +20,5 @@ for(const [path,pkg] of Object.entries(lock.packages)) {
 }
 await mkdir('docs/licenses',{recursive:true});
 await writeFile('docs/licenses/THIRD_PARTY_LICENSES.md',report);
+
+await writeFile(dest+'/build-info.json',JSON.stringify({built_at:new Date().toISOString()}));

@@ -11,3 +11,5 @@
 .dialog-heading{position:sticky;top:0;z-index:3;background:var(--surface)}
 
 .app-info{padding:14px;background:var(--bg);border:1px solid var(--border);border-radius:8px;margin-bottom:18px}.app-info p{font-size:12px;margin:6px 0;overflow-wrap:anywhere}#app-version{white-space:nowrap}
+
+#app-version{white-space:pre-line;line-height:1.5;font-size:11px}
