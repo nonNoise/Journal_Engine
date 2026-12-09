@@ -12,8 +12,8 @@
 <link rel="icon" href="favicon.png"><link rel="alternate" type="text/markdown" href="index.md"><link rel="alternate" type="application/json" href="article.json">{% if has_pdf %}<link rel="alternate" type="application/pdf" href="article.pdf">{% endif %}
 {% if seo.base_url %}<link rel="alternate" type="application/rss+xml" href="{{ seo.base_url }}/rss.xml"><link rel="alternate" type="application/atom+xml" href="{{ seo.base_url }}/atom.xml">{% endif %}
 <script type="application/ld+json">{{ json_ld|safe }}</script>
-<link rel="stylesheet" href="assets/vendor/font.css"><link rel="stylesheet" href="assets/vendor/zenn.css"><link rel="stylesheet" href="assets/vendor/katex.css"><link rel="stylesheet" href="assets/article.css">
-{% if printing %}<link rel="stylesheet" href="assets/print.css">{% endif %}
+<link rel="stylesheet" href="assets/vendor/font.css"><link rel="stylesheet" href="assets/vendor/zenn.css"><link rel="stylesheet" href="assets/vendor/katex.css"><link rel="stylesheet" href="assets/article.css?v={{ asset_version }}">
+{% if printing %}<link rel="stylesheet" href="assets/print.css?v={{ asset_version }}">{% endif %}
 </head><body class="document {{ meta.pdf_template if printing else '' }} {{ 'cover' if meta.cover and printing else '' }}">
 <header class="brand"><a class="brand-home" href="{{ seo.base_url + '/' if seo.base_url else '../' * (seo.public_path.split('/')|length) + 'index.html' }}" aria-label="TOPページへ戻る">{% if config.logo %}<img src="assets/{{ config.logo }}" alt="" style="max-height:40px;max-width:140px;vertical-align:middle;margin-right:12px">{% endif %}{{ config.company }}{% if config.subtitle %} <span>{{ config.subtitle }}</span>{% endif %}</a>{% include 'publication_status.html' %}</header>
 <div class="document-layout"><main>
@@ -35,5 +35,5 @@
 <p>画像を直接添付する場合は、保存した画像を投稿画面で選択してください。</p>
 </section>{% endif %}
 <footer>{% if has_pdf %}<a href="article.pdf">PDFダウンロード</a>{% endif %} · <a href="index.md">Markdown</a> · <a href="article.json">JSON</a> · <a href="citation.bib">引用情報</a>{% if seo.license %}<p>ライセンス: {{ seo.license }}</p>{% endif %} {% if seo.base_url or config.back_url %}<a href="{{ seo.base_url + '/' if seo.base_url else config.back_url }}">記事一覧へ戻る</a>{% endif %}</footer>
-{% include 'site_footer.html' %}</main><aside class="toc"><strong>目次</strong>{% for item in toc %}<a href="#{{ item.id }}" style="padding-left:{{ (item.level-1)*8 }}px">{{ item.text }}</a>{% endfor %}</aside></div>
-</body></html>
+</main><aside class="toc"><strong>目次</strong>{% for item in toc %}<a href="#{{ item.id }}" style="padding-left:{{ (item.level-1)*8 }}px">{{ item.text }}</a>{% endfor %}</aside></div>
+{% include 'site_footer.html' %}</body></html>

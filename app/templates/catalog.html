@@ -2,7 +2,7 @@
 {% include 'analytics_head.html' %}
 <meta name="description" content="{{ config.intro_description }}"><meta name="robots" content="{{ 'noindex,follow' if articles|selectattr('status','equalto','draft')|list else 'index,follow' }}">
 {% if config.base_url %}<link rel="canonical" href="{{ config.base_url.rstrip('/') }}/"><link rel="alternate" type="application/rss+xml" href="{{ config.base_url.rstrip('/') }}/rss.xml"><link rel="alternate" type="application/atom+xml" href="{{ config.base_url.rstrip('/') }}/atom.xml">{% endif %}
-<link rel="stylesheet" href="assets/font.css"><link rel="stylesheet" href="assets/catalog.css"><link rel="stylesheet" href="assets/profile.css"></head>
+<link rel="stylesheet" href="assets/font.css"><link rel="stylesheet" href="assets/catalog.css?v={{ asset_version }}"><link rel="stylesheet" href="assets/profile.css?v={{ asset_version }}"></head>
 <body style="--accent:{{ config.accent }}" class="{{ 'printing' if printing else '' }}">
 <header class="brand"><a class="brand-home" href="{{ config.base_url.rstrip('/') + '/' if config.base_url else '../index.html' }}" aria-label="TOPページへ戻る">{% if config.logo %}<img src="assets/{{ config.logo }}" alt="{{ config.company }} ロゴ">{% else %}<span class="brand-icon">AN</span>{% endif %}<div><strong>{{ config.company }}</strong>{% if config.subtitle %}<small>{{ config.subtitle }}</small>{% endif %}</div></a>{% include 'publication_status.html' %}</header>
 <main><section class="intro">{% if config.intro_eyebrow %}<p class="eyebrow">{{ config.intro_eyebrow }}</p>{% endif %}{% if config.intro_title %}<h1>{{ config.intro_title }}</h1>{% endif %}{% if config.intro_description %}<p>{{ config.intro_description }}</p>{% endif %}</section>
@@ -16,4 +16,4 @@
 {% if article.pdf or (article.status == 'published' and article.public_url) or not article.html %}<div class="card-actions">
 {% if not article.html %}<span class="date">記事HTML未出力</span>{% endif %}{% if article.pdf %}<a href="{{ article.pdf }}" aria-label="{{ article.title }}のPDF">PDF</a>{% endif %}
 {% if article.status == 'published' and article.public_url %}<nav class="social-links" aria-label="{{ article.title }}を共有"><a href="https://x.com/intent/tweet?{{ {'text':article.title,'url':article.public_url}|urlencode }}" target="_blank" rel="noopener noreferrer" aria-label="{{ article.title }}をXで共有">X</a><a href="https://www.facebook.com/sharer/sharer.php?{{ {'u':article.public_url}|urlencode }}" target="_blank" rel="noopener noreferrer" aria-label="{{ article.title }}をFacebookで共有">Facebook</a></nav>{% endif %}
-</div>{% endif %}{% endif %}</article>{% else %}<p>掲載記事はありません。</p>{% endfor %}</section>{% include 'site_footer.html' %}</main></body></html>
+</div>{% endif %}{% endif %}</article>{% else %}<p>掲載記事はありません。</p>{% endfor %}</section></main>{% include 'site_footer.html' %}</body></html>

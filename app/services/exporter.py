@@ -15,9 +15,11 @@ from app.services.markdown_renderer import render
 from app.services.file_operations import retry_io
 
 def generation_stamp(article_updated_at=None):
+    import hashlib
     from datetime import datetime, timezone, timedelta
     now=datetime.now(timezone(timedelta(hours=9)))
-    result=dict(generated_at=now.strftime('%Y/%m/%d %H:%M'),generated_at_iso=now.isoformat(timespec='seconds'),software_version=json.loads((ROOT/'package.json').read_text('utf-8'))['version'])
+    asset_version=hashlib.sha256(b''.join((ROOT/'app/static/css'/name).read_bytes() for name in ('article.css','catalog.css','profile.css','print.css'))).hexdigest()[:12]
+    result=dict(asset_version=asset_version,generated_at=now.strftime('%Y/%m/%d %H:%M'),generated_at_iso=now.isoformat(timespec='seconds'),software_version=json.loads((ROOT/'package.json').read_text('utf-8'))['version'])
     if article_updated_at:
         updated=datetime.fromisoformat(article_updated_at.replace('Z','+00:00'))
         if updated.tzinfo is None: updated=updated.replace(tzinfo=timezone(timedelta(hours=9)))
