@@ -99,6 +99,16 @@ def ssh_fingerprint(data):
     try: return probe_ssh(cfg['host'],cfg['port'])
     except Exception as exc: raise HTTPException(400,'SSHホスト鍵を取得できません。ホスト名・ポート・接続状態を確認してください。') from exc
 
+def prepare_all(data):
+    mode=data.get('mode','public')
+    if mode not in ('public','source','backup'):
+        raise HTTPException(422,'一括送信の対象が不正です')
+    with store.LOCK:
+        rows=store.articles()
+        ids=[row['id'] for row in rows if mode=='source' or (mode=='public' and row['status']=='published')]
+        return prepare(data|{'ids':ids,'include_catalog':mode=='public'})
+
+
 def prepare(data):
     target=data.get('target'); mode=data.get('mode','public'); ids=data.get('ids',[])
     if target not in ('ssh','github') or mode not in ('public','source','both','backup'):

@@ -117,8 +117,6 @@ async function showMedia(){
 action('media',showMedia);
 action('history',async()=>{await save();const list=await api('/articles/'+current.metadata.id+'/backups');dialog('保存履歴から復元',list.map(name=>`<button data-restore="${esc(name)}">${esc(name)}</button>`).join('')||'<p>まだ履歴がありません。</p>');$('modal-body').onclick=e=>{if(!e.target.dataset.restore)return;(async()=>{if(!confirm('現在の記事をバックアップして、この履歴を復元しますか？'))return;const aid=current.metadata.id;await api('/articles/'+aid+'/restore/'+e.target.dataset.restore,{method:'POST',body:{version:current.version}});$('modal').close();$('modal-body').onclick=null;dirty=false;await open(aid);})().catch(e=>toast(e.message,true));};});
 action('document-settings',()=>{const m=metadata();dialog('文書情報・出力設定',`${[['author','著者'],['document_number','文書番号'],['revision','Revision'],['affiliation','所属'],['abstract','概要']].map(([k,l])=>`<label>${l}<input id="doc-${k}" value="${esc(m[k])}"></label>`).join('')}<label>PDFテンプレート<select id="doc-template">${[['journal','技術日誌'],['technical-report','技術報告書'],['research','論文・研究資料風']].map(([v,l])=>`<option value="${v}" ${m.pdf_template===v?'selected':''}>${l}</option>`).join('')}</select></label>${[['cover','表紙を付ける'],['landscape','A4横向き'],['publish_ai_details','AIプロンプト・参照URLを公開する']].map(([k,l])=>`<label class="check"><input type="checkbox" id="doc-${k}" ${m[k]?'checked':''}>${l}</label>`).join('')}<button id="doc-apply" class="primary">適用</button>`);action('doc-apply',()=>{for(const k of ['author','document_number','revision','affiliation','abstract'])current.metadata[k]=$('doc-'+k).value;for(const k of ['cover','landscape','publish_ai_details'])current.metadata[k]=$('doc-'+k).checked;current.metadata.pdf_template=$('doc-template').value;changed();$('modal').close();});});
-async function doExport(kind){await save();const plan=await api('/articles/'+current.metadata.id+'/export-plan');const aid=current.metadata.id;dialog('公開対象を確認',`<p>保存済みの同一リビジョンから${kind==='all'?'HTML・PDF':kind.toUpperCase()}を生成します。</p><pre class="export-files">${esc(plan.files.join('\n')||'画像・添付なし')}</pre>${plan.excluded.length?'<p class="danger">非公開の添付（出力から除外）</p><pre class="export-files">'+esc(plan.excluded.join('\n'))+'</pre>':''}<p class="muted">既存の公開フォルダーを今回の出力で更新します。HTMLのみの場合、古いPDFは残しません。</p><button id="export-confirm" class="primary">生成する</button>`);action('export-confirm',async()=>{$('export-confirm').disabled=true;$('export-confirm').textContent='生成中…';try{const result=await api('/articles/'+aid+'/export/'+kind,{method:'POST',body:{version:plan.version}});dialog('出力が完了しました',`<p>export/${esc(aid)}/ に保存しました。</p><a href="${result.html}" target="_blank">HTMLを開く</a>${result.pdf?'<a href="'+result.pdf+'" target="_blank">PDFを開く</a>':''}`);}catch(e){$('export-confirm').disabled=false;$('export-confirm').textContent='再試行';throw e;}});}
-for(const kind of ['html','pdf','all'])action('export-'+kind,()=>doExport(kind));
 action('copy-link',async()=>{const base=(config.base_url||'').replace(/\/$/,'');const url=base?base+'/'+(current.metadata.seo?.slug||current.metadata.id)+'/':(current.metadata.seo?.canonical||location.origin+'/export/'+current.metadata.id+'/index.html');await navigator.clipboard.writeText(url);toast('公開リンクをコピーしました');});
 action('settings',()=>{
  dialog('設定',`<section class="app-info"><strong>Journal Engine v${esc(appInfo.version||'不明')} <small>${esc(appInfo.build||'')}</small></strong><p>更新日時（画面ビルド）：${esc(buildDate(appInfo.updated_at))}</p><p>実行フォルダー：<code>${esc(appInfo.root||'旧版サーバーのため取得できません')}</code></p><p>記事データ：<code>${esc(appInfo.data||'不明')}</code></p></section><label>Google Analytics / タグマネージャー：ID・設置コード<textarea id="setting-google_analytics_id" placeholder="G-XXXXXXXXXX / GTM-XXXXXXX またはGoogleの設置コード">${esc(config.google_analytics_id||'')}</textarea></label><p class="muted">コードを丸ごと貼り付けできます。G- / GTM-のIDを取り込み、種類に合ったタグを生成します。空欄で無効。公開ページに反映し、ローカル確認・PDFでは計測しません。</p><hr><h3>公開ページのフッター</h3><div id="footer-banner-preview"></div><button id="footer-banner-browse">バナー画像を参照…</button> <button id="footer-banner-clear">画像を解除</button><input type="file" id="footer-banner-file" accept="image/png,image/jpeg,image/webp" hidden><input type="hidden" id="setting-footer_banner" value="${esc(config.footer_banner||'')}"><p class="muted">PNG・JPEG・WebP／10MB以下。原本を保存し、公開時に縦横比を保って最大234×60pxのWebPへ縮小・圧縮します。</p><label>バナーのリンク先<input id="setting-footer_banner_url" type="url" value="${esc(config.footer_banner_url||'')}" placeholder="https://…"></label><label>バナーの説明（代替テキスト）<input id="setting-footer_banner_alt" value="${esc(config.footer_banner_alt||'')}"></label><label class="check"><input id="setting-footer_license_enabled" type="checkbox" ${config.footer_license_enabled!==false?'checked':''}>ライセンスリンクを表示</label><label>ライセンスリンクの表示名<input id="setting-footer_license_label" value="${esc(config.footer_license_label||'ライセンス')}"></label><p class="muted">ライセンス一覧は専用ページを自動生成します。TOP・記事のフッターに反映します。</p><hr><label>ロゴ画像</label><div class="logo-settings"><div id="logo-preview" class="logo-preview"></div><div><button id="logo-browse">参照して取り込む…</button> <button id="logo-reset">AN表示に戻す</button><p class="muted">PNG・JPEG・WebP／10MB以下。画像をアプリ内にコピーします。</p><p id="logo-status" role="status"></p></div></div><input id="logo-file" type="file" accept="image/png,image/jpeg,image/webp" hidden><input id="setting-logo" type="hidden" value="${esc(config.logo)}">${[['company','法人名'],['subtitle','サブタイトル（空欄で非表示）'],['intro_eyebrow','記事一覧：英字見出し（空欄で非表示）'],['intro_title','記事一覧：メイン見出し（空欄で非表示）'],['intro_description','記事一覧：説明文（空欄で非表示）'],['author','既定の著者'],['accent','アクセントカラー'],['base_url','公開先ベースURL'],['back_url','戻りURL（公開先ベースURLが未設定の場合のみ使用）'],['port','ポート（再起動後に反映）'],['autosave_seconds','自動保存（秒）'],['max_upload_mb','ファイル上限（MB）'],['ai_shortcut','AI貼付ショートカット'],['preview_shortcut','プレビュー切替ショートカット']].map(([k,l])=>`<label>${l}<input id="setting-${k}" value="${esc(config[k])}"></label>`).join('')}<button id="settings-save" class="primary">設定を保存</button>`);
@@ -160,18 +158,25 @@ Split(['#source-pane','#preview-pane'],{sizes:[50,50],minSize:230,gutterSize:5})
 
 action('trash',async()=>{const list=await api('/trash');dialog('ゴミ箱',list.map(x=>'<button data-trash-restore="'+esc(x.name)+'">'+esc(x.title)+' を復元</button>').join('')||'<p>ゴミ箱は空です。</p>');$('modal-body').onclick=e=>{if(!e.target.dataset.trashRestore)return;api('/trash/'+e.target.dataset.trashRestore+'/restore',{method:'POST'}).then(()=>{$('modal').close();$('modal-body').onclick=null;return loadList();}).catch(e=>toast(e.message,true));};});
 
-async function exportCatalog(kind){
- await filterList();
- const rows=[...visibleArticles];
- dialog('記事一覧の出力',`<p>現在の検索・絞り込み結果から、掲載する記事を選んでください。</p><p class="muted">下書きも選択できます。記事本文は出力しません。出力済みの記事HTML・PDFにリンクします。</p><div class="catalog-selection">${rows.map(a=>`<label class="check"><input type="checkbox" name="catalog-article" value="${esc(a.id)}" checked><span>${esc(a.emoji)} ${esc(a.title)} <small>（${a.status==='published'?'公開':'下書き'}${a.html_exists?'':'／HTML未出力'}）</small></span></label>`).join('')||'<p>表示中の記事はありません。空の一覧を出力します。</p>'}</div><p class="muted">ロゴ・見出し・説明文の設定も反映します。HTMLのみで更新すると古い一覧PDFは残しません。</p><button id="catalog-confirm" class="primary">${kind==='all'?'HTML・PDF':kind.toUpperCase()}を生成</button>`);
- action('catalog-confirm',async()=>{
-  const ids=[...$('modal-body').querySelectorAll('input[name="catalog-article"]:checked')].map(x=>x.value);
-  const button=$('catalog-confirm');button.disabled=true;button.textContent='生成中…';
-  try{const result=await api('/catalog/export/'+kind,{method:'POST',body:{ids}});dialog('記事一覧の出力が完了しました',`<p>${result.count}件を export/catalog/ に保存しました。</p><a href="${result.html}" target="_blank">一覧HTMLを開く</a>${result.pdf?`<a href="${result.pdf}" target="_blank">一覧PDFを開く</a>`:''}<p class="muted">一覧のHTMLから記事を開くには、export内の記事フォルダーも一緒に配置してください。</p>`);}
-  catch(e){button.disabled=false;button.textContent='再試行';throw e;}
+async function exportAll(){
+ await save();
+ const rows=await api('/articles'),published=rows.filter(a=>a.status==='published');
+ dialog('全記事を一括出力',`<p>公開状態の全${published.length}記事と記事一覧を、HTML・PDFで毎回すべて生成します。</p><p class="muted">検索・絞り込みに関係なく全件を出力します。下書き${rows.length-published.length}件と非公開添付は公開対象に含めません。記事が多い場合は時間がかかります。</p><button id="batch-export-confirm" class="primary">すべて一括出力する</button>`);
+ action('batch-export-confirm',async()=>{
+  const preventClose=e=>e.preventDefault();
+  $('modal').addEventListener('cancel',preventClose);$('modal-close').disabled=true;
+  $('catalog-all').disabled=true;$('export-all').disabled=true;
+  dialog('一括出力中',`<progress style="width:100%"></progress><p>全記事のHTML・PDFと記事一覧を生成しています。完了までアプリを停止しないでください。</p>`);
+  try{
+   const result=await api('/site/export',{method:'POST'});
+   await loadList();
+   dialog('一括出力が完了しました',`<p>公開状態の${result.count}記事と記事一覧を出力しました。</p><p><a href="${result.html}" target="_blank">一覧HTMLを開く</a> <a href="${result.pdf}" target="_blank">一覧PDFを開く</a></p><button id="batch-upload-next" class="primary">一括アップロードへ</button>`);
+   action('batch-upload-next',()=>$('upload-manager').click());
+  }catch(e){dialog('一括出力に失敗しました',`<p>${esc(e.message)}</p><p>原因を解消して一括出力を再実行してください。</p>`);throw e;}
+  finally{$('modal').removeEventListener('cancel',preventClose);$('modal-close').disabled=false;$('catalog-all').disabled=false;$('export-all').disabled=false;}
  });
 }
-for(const kind of ['html','pdf','all'])action('catalog-'+kind,()=>exportCatalog(kind));
+action('catalog-all',exportAll);action('export-all',exportAll);
 
 function renderProfile(){
  const panel=$('profile-panel');panel.hidden=!config.profile_enabled;
@@ -191,5 +196,5 @@ function editProfile(){
 }
 action('profile-settings',editProfile);
 
-initPublisher({api,esc,dialog,toast,getCurrentId:()=>current?.metadata.id,saveCurrent:save});
+initPublisher({api,esc,dialog,toast,saveCurrent:save});
 initSEO({api,esc,dialog,toast,getArticle:()=>current,saveCurrent:save,applyMetadata:values=>{current.metadata={...current.metadata,...values};for(const key of ['title','category'])$(key).value=current.metadata[key];$('tags').value=current.metadata.tags.join(', ');changed();}});

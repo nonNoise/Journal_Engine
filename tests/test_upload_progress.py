@@ -46,14 +46,14 @@ initPublisher({api:async (path,options)=>{window.calls.push({path,options});if(p
         saved=page.evaluate("window.calls.find(x=>x.options?.method==='PUT').options.body")
         assert saved['ssh_source']['host']=='private.example' and saved['ssh']['host']==''
         page.select_option('#publish-mode','backup')
-        expect(page.locator('#publish-selection')).to_be_hidden()
-        expect(page.locator('#publish-catalog')).to_be_disabled()
+        assert page.locator('input[name=publish-article]').count()==0
+        expect(page.locator('#publish-scope')).to_contain_text('全1記事')
         page.select_option('#publish-target','github')
         expect(page.locator('#publish-github-source')).to_be_visible()
         expect(page.locator('#publish-github')).to_be_hidden()
         page.click('#publish-prepare')
         expect(page.locator('#publish-ack')).to_be_visible()
-        payload=page.evaluate("window.calls.find(x=>x.path==='/publisher/plan').options.body")
-        assert payload['mode']=='backup' and payload['target']=='github' and payload['ids']==[] and payload['include_catalog'] is False
+        payload=page.evaluate("window.calls.find(x=>x.path==='/publisher/plan-all').options.body")
+        assert payload['mode']=='backup' and payload['target']=='github' and 'ids' not in payload and 'include_catalog' not in payload
         expect(page.locator('#modal-body')).to_contain_text('復元用バックアップ')
         browser.close()

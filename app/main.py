@@ -240,6 +240,23 @@ def export_catalog(kind: str, data: dict=Body(...)):
         logging.getLogger(__name__).exception('Catalog export failed')
         raise HTTPException(500,'記事一覧の出力に失敗しました。少し待って再実行してください。詳細は .runtime/server.log を確認してください。') from exc
 
+@app.post('/api/site/export')
+def export_site():
+    from app.services.batch_exporter import export_all
+    try:
+        return export_all()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).exception('Full site export failed')
+        raise HTTPException(500,'一括出力に失敗しました。一部の記事は出力済みの場合があります。原因を解消して一括出力を再実行してください。詳細は .runtime/server.log を確認してください。') from exc
+
+@app.post('/api/publisher/plan-all')
+def publisher_plan_all(data: dict=Body(...)):
+    from app.services.publisher import prepare_all
+    return prepare_all(data)
+
 @app.get('/api/settings')
 def get_settings(): return settings()
 
