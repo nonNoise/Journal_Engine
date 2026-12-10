@@ -133,21 +133,48 @@ def upload_github(config, files, credentials, progress):
                       headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json',
                                'X-GitHub-Api-Version':'2022-11-28'}) as client:
         last_write=None
-        def request(method,path,**kwargs):
+        def request(method,path,allow_missing=False,**kwargs):
             nonlocal last_write
             if method not in ('GET','HEAD'):
                 if last_write is not None:
                     time.sleep(max(0,1-(time.monotonic()-last_write)))
                 last_write=time.monotonic()
             response=client.request(method,root+path,**kwargs)
+            if allow_missing and response.status_code in (404,409): return None
             if not response.is_success:
-                descriptions={401:'トークンが無効です。',403:'権限不足またはAPIの利用制限です。',404:'リポジトリ・ブランチが存在しないか、アクセス権がありません。',409:'README付きリポジトリと既存ブランチを先に作成してください。',422:'ブランチの競合・保護ルール・ファイルサイズ制限を確認してください。'}
+                descriptions={401:'トークンが無効です。',403:'権限不足またはAPIの利用制限です。',404:'リポジトリ・ブランチが存在しないか、アクセス権がありません。',409:'リポジトリの初期化または更新が競合しました。送信ファイルを再確認して再実行してください。',422:'ブランチの競合・保護ルール・ファイルサイズ制限を確認してください。'}
                 raise PublishError('GitHub: '+descriptions.get(response.status_code,f'APIエラー（HTTP {response.status_code}）。'))
             return response.json()
         repository=request('GET','')
         if repository.get('private') is not True or repository.get('visibility','private')!='private':
             raise PublishError('送信先が非公開リポジトリではありません。記事原本・HTMLはそれぞれ専用の非公開リポジトリを指定してください。')
-        head=request('GET','/git/ref/heads/'+branch)['object']['sha']
+        if not files: raise PublishError('送信対象がありません。')
+        if any(len(data)>95*1024*1024 for data in files.values()):
+            raise PublishError('GitHubのファイル上限を超えています（95MB超）。')
+        reference=request('GET','/git/ref/heads/'+branch,allow_missing=True)
+        create_branch=False
+        initialized=False
+        if reference is None:
+            branches=request('GET','/branches',params={'per_page':1})
+            default_branch=repository.get('default_branch') or 'main'
+            if not branches:
+                # Git Database endpoints cannot initialize an empty repository.
+                # No sha is supplied: a concurrently created README is never overwritten.
+                initial=request('PUT','/contents/README.md',json={
+                    'message':'Initialize Journal Engine private repository',
+                    'content':base64.b64encode(b'# Journal Engine private data\n\nPrivate article data and generated publications.\n').decode()})
+                initialized=True
+                head=initial['commit']['sha']
+                create_branch=config['branch']!=default_branch
+                if not create_branch:
+                    reference=request('GET','/git/ref/heads/'+branch)
+                    head=reference['object']['sha']
+            else:
+                reference=request('GET','/git/ref/heads/'+quote(default_branch,safe=''))
+                head=reference['object']['sha']
+                create_branch=True
+        else:
+            head=reference['object']['sha']
         commit=request('GET','/git/commits/'+head)
         base_tree=commit['tree']['sha']
         tree=request('GET','/git/trees/'+base_tree,params={'recursive':'1'})
@@ -175,10 +202,17 @@ def upload_github(config, files, credentials, progress):
             changes.append(dict(path=dest,mode='100644',type='blob',sha=sha))
             progress(i,path)
         if not changes:
+            if create_branch:
+                request('POST','/git/refs',json={'ref':'refs/heads/'+config['branch'],'sha':head})
+                return dict(message='指定ブランチを作成しました。ファイルは同じ内容です。',commit=head,url=f"https://github.com/{config['owner']}/{config['repo']}/commit/{head}")
             return dict(message='GitHubの内容は同じです。変更はありません。',commit=head,url=f"https://github.com/{config['owner']}/{config['repo']}/commit/{head}")
         new_tree=request('POST','/git/trees',json={'base_tree':base_tree,'tree':changes})['sha']
         new_commit=request('POST','/git/commits',json={'message':'Update ArtifactNoise Journal','tree':new_tree,'parents':[head]})['sha']
-        if request('GET','/git/ref/heads/'+branch)['object']['sha']!=head:
-            raise PublishError('送信中にGitHub側が更新されました。変更を上書きせず停止しました。対象を再確認して再実行してください。')
-        request('PATCH','/git/refs/heads/'+branch,json={'sha':new_commit,'force':False})
-        return dict(message=f'GitHubに{len(changes)}ファイルを1コミットで反映しました。',commit=new_commit,url=f"https://github.com/{config['owner']}/{config['repo']}/commit/{new_commit}")
+        if create_branch:
+            # Creating a ref fails safely if another writer created the branch first.
+            request('POST','/git/refs',json={'ref':'refs/heads/'+config['branch'],'sha':new_commit})
+        else:
+            if request('GET','/git/ref/heads/'+branch)['object']['sha']!=head:
+                raise PublishError('送信中にGitHub側が更新されました。変更を上書きせず停止しました。対象を再確認して再実行してください。')
+            request('PATCH','/git/refs/heads/'+branch,json={'sha':new_commit,'force':False})
+        return dict(message=('READMEで初期化しました。' if initialized else '')+f'GitHubに{len(changes)}ファイルを1コミットで反映しました。',commit=new_commit,url=f"https://github.com/{config['owner']}/{config['repo']}/commit/{new_commit}")

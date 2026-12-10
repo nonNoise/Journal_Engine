@@ -302,3 +302,55 @@ def test_browser_backup_contains_all_articles_and_settings(workspace,monkeypatch
     assert json.loads(files['workspace/publisher.json'])['ssh_source']['key_file']==''
     if target=='github':assert plan['manifest'][0]['remote_path']=='journal-backup/snapshot.zip'
     else:assert plan['manifest'][0]['remote_path']=='/home/backup/journal/journal-backup/snapshot.zip'
+
+@pytest.mark.parametrize('empty,branch',[(True,'main'),(True,'backup'),(False,'backup')])
+def test_github_initializes_empty_repository_or_missing_branch(monkeypatch,empty,branch):
+    original_client=httpx.Client;calls=[];initialized=False
+    payload=b'new article data'
+    def handler(req):
+        nonlocal initialized
+        path=req.url.path;body=json.loads(req.content) if req.content else None
+        calls.append((req.method,path,body))
+        if path=='/repos/o/r':return httpx.Response(200,json={'private':True,'default_branch':'main'})
+        if path.endswith('/git/ref/heads/'+branch):
+            if empty and initialized and branch=='main':return httpx.Response(200,json={'object':{'sha':'initial'}})
+            return httpx.Response(409 if empty else 404,json={'message':'missing'})
+        if path.endswith('/branches'):return httpx.Response(200,json=[] if empty else [{'name':'main'}])
+        if path.endswith('/contents/README.md'):
+            assert empty and req.method=='PUT' and 'sha' not in body and 'branch' not in body
+            initialized=True
+            return httpx.Response(201,json={'commit':{'sha':'initial'}})
+        if path.endswith('/git/ref/heads/main'):return httpx.Response(200,json={'object':{'sha':'initial'}})
+        if path.endswith('/git/commits/initial'):return httpx.Response(200,json={'tree':{'sha':'base'}})
+        if path.endswith('/git/trees/base'):return httpx.Response(200,json={'tree':[{'path':'README.md','type':'blob','mode':'100644','sha':'readme'},{'path':'docs/article.md','type':'blob','mode':'100644','sha':'old'}]})
+        if path.endswith('/git/blobs'):return httpx.Response(201,json={'sha':tx.git_blob_sha(base64.b64decode(body['content']))})
+        if path.endswith('/git/trees'):return httpx.Response(201,json={'sha':'tree'})
+        if path.endswith('/git/commits'):return httpx.Response(201,json={'sha':'new'})
+        if path.endswith('/git/refs') or path.endswith('/git/refs/heads/main'):return httpx.Response(201,json={'object':{'sha':'new'}})
+        raise AssertionError((req.method,path))
+    monkeypatch.setattr(tx.httpx,'Client',lambda **kw:original_client(transport=httpx.MockTransport(handler),**kw))
+    monkeypatch.setattr(tx.time,'sleep',lambda *args:None)
+    result=tx.upload_github({'owner':'o','repo':'r','branch':branch,'directory':'docs'},{'article.md':payload},{'token':'secret'},lambda *args:None)
+    assert result['commit']=='new'
+    tree=next(body for method,path,body in calls if method=='POST' and path.endswith('/git/trees'))
+    assert tree=={'base_tree':'base','tree':[{'path':'docs/article.md','mode':'100644','type':'blob','sha':tx.git_blob_sha(payload)}]}
+    assert bool([c for c in calls if c[0]=='PUT'])==empty
+    if branch=='main':assert calls[-1]==('PATCH','/repos/o/r/git/refs/heads/main',{'sha':'new','force':False})
+    else:assert calls[-1]==('POST','/repos/o/r/git/refs',{'ref':'refs/heads/backup','sha':'new'})
+
+
+def test_github_initialization_race_never_overwrites_readme(monkeypatch):
+    original_client=httpx.Client;calls=[]
+    def handler(req):
+        calls.append(req)
+        if req.url.path=='/repos/o/r':return httpx.Response(200,json={'private':True,'default_branch':'main'})
+        if '/git/ref/' in req.url.path:return httpx.Response(409,json={})
+        if req.url.path.endswith('/branches'):return httpx.Response(200,json=[])
+        if req.method=='PUT':
+            assert 'sha' not in json.loads(req.content)
+            return httpx.Response(422,json={'message':'sha required'})
+        raise AssertionError('Should stop after initialization conflict')
+    monkeypatch.setattr(tx.httpx,'Client',lambda **kw:original_client(transport=httpx.MockTransport(handler),**kw))
+    with pytest.raises(tx.PublishError):
+        tx.upload_github({'owner':'o','repo':'r','branch':'main','directory':''},{'article.md':b'new'},{'token':'secret'},lambda *args:None)
+    assert len([r for r in calls if r.method!='GET'])==1
