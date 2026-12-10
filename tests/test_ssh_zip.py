@@ -20,7 +20,7 @@ def archive(tmp_path,files):
     return path,hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def test_deploy_preserves_other_articles_and_skips_unchanged(tmp_path,monkeypatch):
+def test_deploy_preserves_other_articles_and_overwrites_unchanged(tmp_path,monkeypatch):
     import app.services.ssh_zip_worker as worker
     root=tmp_path/'public';root.mkdir()
     (root/'older.html').write_bytes(b'keep')
@@ -33,9 +33,9 @@ def test_deploy_preserves_other_articles_and_skips_unchanged(tmp_path,monkeypatc
     assert deploy(path,root,sha)=={'uploaded':3,'skipped':0}
     assert replaced[-1]=='index.html'
     assert (root/'older.html').read_bytes()==b'keep'
-    assert deploy(path,root,sha)=={'uploaded':0,'skipped':3}
+    assert deploy(path,root,sha)=={'uploaded':3,'skipped':0}
     (root/'index.html').write_bytes(b'BAD')
-    assert deploy(path,root,sha)=={'uploaded':1,'skipped':2}
+    assert deploy(path,root,sha)=={'uploaded':3,'skipped':0}
     assert not list(root.glob('.an-stage-*'))
 
 
@@ -77,9 +77,17 @@ def test_zip_transport_executes_worker_and_cleans_archive(tmp_path):
     files={f'assets/{i}.txt':b'repeated content'*100 for i in range(928)}
     files['index.html']=b'TOP'
     progress=[]
-    first=_upload_zip(Client(),SFTP(),{'remote_dir':str(root)},files,lambda n,p:progress.append((n,p)))
+    first=_upload_zip(Client(),SFTP(),{'remote_dir':str(root)},files,lambda n,p,t:progress.append((n,p,t)))
     assert first['uploaded']==929 and first['method']=='zip'
     assert progress[-1][0]==929
+    transfer=[t for _,_,t in progress]
+    assert transfer[0]['phase']=='packing'
+    assert transfer[-2]['phase']=='extracting' and transfer[-1]['phase']=='complete'
+    upload=[t for t in transfer if t['phase']=='uploading']
+    assert upload[0]['sent_bytes']==0
+    assert upload[-1]['sent_bytes']==first['archive_bytes']
+    assert all(t['total_bytes']==first['archive_bytes'] for t in upload)
+    assert [t['sent_bytes'] for t in upload]==sorted(t['sent_bytes'] for t in upload)
     assert not list(root.glob('.an-*'))
     again=_upload_zip(Client(),SFTP(),{'remote_dir':str(root)},files,lambda *args:None)
-    assert again['uploaded']==0 and again['skipped']==929
+    assert again['uploaded']==929 and again['skipped']==0

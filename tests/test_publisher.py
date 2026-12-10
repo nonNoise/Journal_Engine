@@ -164,7 +164,7 @@ class FakeSFTP:
         if path not in self.entries:raise FileNotFoundError(path)
         del self.entries[path]
 
-def test_sftp_pinned_key_order_and_safe_overwrite(monkeypatch):
+def test_sftp_requires_zip_support_and_checks_pinned_key(monkeypatch):
     key=SimpleNamespace(asbytes=lambda:b'host key')
     fs=FakeSFTP();authenticated=[]
     class Client:
@@ -174,46 +174,12 @@ def test_sftp_pinned_key_order_and_safe_overwrite(monkeypatch):
         def close(self):pass
     monkeypatch.setattr(tx.paramiko,'SSHClient',Client)
     cfg={'host':'host','port':22,'username':'user','remote_dir':'/journal','key_file':'','fingerprint':tx.fingerprint(key)}
-    progress=[]
-    tx.upload_sftp(cfg,{'index.html':b'html','assets/a.css':b'css'},{},lambda n,p:progress.append(p))
-    assert progress==['assets/a.css','index.html']
-    assert fs.entries['/journal/index.html']==b'html'
-    writes=fs.writes
-    progress.clear();fs.stats.clear()
-    result=tx.upload_sftp(cfg,{'index.html':b'html','assets/a.css':b'css'},{},lambda n,p:progress.append((n,p)))
-    assert result['uploaded']==0 and result['skipped']==2
-    assert fs.writes==writes and progress[-1]==(2,'index.html')
-    assert fs.stats.count('/journal')==1
-    # Same-size remote edits and deleted remote files must not be skipped.
-    fs.entries['/journal/index.html']=b'evil'
-    del fs.entries['/journal/assets/a.css']
-    result=tx.upload_sftp(cfg,{'index.html':b'html','assets/a.css':b'css'},{},lambda *args:None)
-    assert result['uploaded']==2 and result['skipped']==0
-    assert fs.entries['/journal/index.html']==b'html'
-    tx.upload_sftp(cfg,{'index.html':b'updated'},{},lambda *args:None)
-    assert fs.entries['/journal/index.html']==b'updated'
-    original_file=fs.file
-    def write_only(path,mode):
-        if mode=='rb': raise PermissionError('write only')
-        return original_file(path,mode)
-    fs.file=write_only
-    result=tx.upload_sftp(cfg,{'index.html':b'updated'},{},lambda *args:None)
-    assert result['uploaded']==1 and result['skipped']==0
-    fs.file=original_file
-    fs.fail_replace=True
-    tx.upload_sftp(cfg,{'index.html':b'fallback'},{},lambda *args:None)
-    assert fs.entries['/journal/index.html']==b'fallback'
-    assert not any('.an-backup-' in p for p in fs.entries)
-    original_rename=fs.rename
-    def fail_install(src,dest):
-        if '/.an-upload-' in src: raise OSError('install failed')
-        return original_rename(src,dest)
-    fs.rename=fail_install
-    with pytest.raises(tx.PublishError,match='復元しました'):
-        tx.upload_sftp(cfg,{'index.html':b'bad'},{},lambda *args:None)
-    assert fs.entries['/journal/index.html']==b'fallback'
+    with pytest.raises(tx.PublishError,match='ZIP'):
+        tx.upload_sftp(cfg,{'index.html':b'html'},{},lambda *args:None)
+    assert fs.writes==0
     authenticated.clear();cfg['fingerprint']='SHA256:wrong'
-    with pytest.raises(tx.PublishError,match='ホスト鍵'):tx.upload_sftp(cfg,{'x':b'x'},{},lambda *args:None)
+    with pytest.raises(tx.PublishError,match='ホスト鍵'):
+        tx.upload_sftp(cfg,{'x':b'x'},{},lambda *args:None)
     assert not authenticated
 
 

@@ -220,7 +220,7 @@ def prepare(data):
             for old in list(PLANS):
                 if PLANS[old]['state']=='prepared': del PLANS[old];break
             else: raise HTTPException(409,'送信中です。完了後に再実行してください')
-        PLANS[job_id]=dict(footer_settings=footer_settings(settings()),google_analytics_id=settings().get('google_analytics_id',''),base_url=settings().get('base_url','').rstrip('/'),id=job_id,state='prepared',target=target,mode=mode,config=cfg,files=files,manifest=manifest,total=total,done=0,current='',created=time.monotonic(),result=None,error=None)
+        PLANS[job_id]=dict(footer_settings=footer_settings(settings()),google_analytics_id=settings().get('google_analytics_id',''),base_url=settings().get('base_url','').rstrip('/'),id=job_id,state='prepared',target=target,mode=mode,config=cfg,files=files,manifest=manifest,total=total,done=0,transfer=dict(phase='preparing',sent_bytes=0,total_bytes=0),current='',created=time.monotonic(),result=None,error=None)
     return status(job_id)
 
 def status(job_id):
@@ -231,7 +231,7 @@ def status(job_id):
         destination=f"{cfg['username']}@{cfg['host']}:{cfg['port']}{cfg['remote_dir']}" if item['target']=='ssh' else f"github.com/{cfg['owner']}/{cfg['repo']} / {cfg['branch']} / {cfg['directory'] or '(root)'}"
         if 'source_config' in cfg:
             source=cfg['source_config'];destination+=' (HTML) / '+source['owner']+'/'+source['repo']+' / '+source['branch']+' (記事原本)'
-        return {k:item[k] for k in ('id','state','target','mode','manifest','total','done','current','result','error')}|dict(destination=destination)
+        return {k:item[k] for k in ('id','state','target','mode','manifest','total','done','current','result','error','transfer')}|dict(destination=destination)
 
 def start(job_id, credentials, confirmed):
     if confirmed is not True: raise HTTPException(400,'送信対象を確認してから実行してください')
@@ -251,8 +251,10 @@ def start(job_id, credentials, confirmed):
     return status(job_id)
 
 def _run(item, credentials):
-    def progress(done,path):
-        with LOCK: item.update(done=done,current=path)
+    def progress(done,path,transfer=None):
+        with LOCK:
+            item.update(done=done,current=path)
+            if transfer is not None: item['transfer']=transfer
     try:
         transport=upload_sftp if item['target']=='ssh' else upload_github
         if item['target']=='github' and item['mode']=='both':

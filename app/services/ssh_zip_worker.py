@@ -60,13 +60,10 @@ def deploy(archive, root, expected):
             rel=PurePosixPath(name)
             target=checked(root,rel)
             source=stage.joinpath(*rel.parts)
-            if target.is_file() and target.stat().st_size==source.stat().st_size and digest(target)==digest(source):
-                skipped+=1
-            else:
-                target.parent.mkdir(parents=True,exist_ok=True)
-                checked(root,rel)
-                os.replace(source,target)
-                uploaded+=1
+            target.parent.mkdir(parents=True,exist_ok=True)
+            checked(root,rel)
+            os.replace(source,target)
+            uploaded+=1
         return dict(uploaded=uploaded,skipped=skipped)
     finally:
         shutil.rmtree(stage)

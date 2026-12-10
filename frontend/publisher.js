@@ -29,7 +29,17 @@ export function initPublisher({api,esc,dialog,toast,getCurrentId,saveCurrent}){
   dialog('アップロード状況',`<p>${esc(job.destination)}</p><progress id="publish-progress" max="${job.manifest.length}" value="${job.done}" style="width:100%"></progress><p id="publish-state"></p><p id="publish-current" class="muted"></p><div id="publish-result"></div>`);
   const draw=item=>{
    if(!$('publish-state'))return;
-   $('publish-progress').value=item.done;$('publish-state').textContent=`${item.done} / ${item.manifest.length} ファイル — `+({prepared:'未送信',running:'送信中（アプリを停止しないでください）',complete:'完了',failed:'失敗'}[item.state]);
+   const bar=$('publish-progress');
+   if(item.target==='ssh'){
+    const t=item.transfer||{},total=t.total_bytes||0,sent=t.sent_bytes||0;
+    if(total){bar.max=total;bar.value=sent;}else{bar.removeAttribute('value');}
+    const amount=total?`ZIP ${(sent/1048576).toFixed(2)} / ${(total/1048576).toFixed(2)} MB（${Math.floor(sent/total*100)}%）`:'ZIPを準備中';
+    const phase={preparing:'接続準備中',packing:'ZIP作成中',uploading:'送信中',extracting:'展開・上書き中（完了までお待ちください）',complete:'完了'}[t.phase]||'準備中';
+    $('publish-state').textContent=amount+' — '+(item.state==='failed'?'失敗':item.state==='complete'?'展開・上書き完了':phase);
+   }else{
+    bar.max=item.manifest.length;bar.value=item.done;
+    $('publish-state').textContent=`${item.done} / ${item.manifest.length} ファイル — `+({prepared:'未送信',running:'送信中（アプリを停止しないでください）',complete:'完了',failed:'失敗'}[item.state]);
+   }
    $('publish-current').textContent=item.current;
    $('publish-result').textContent=item.error||item.result?.message||'';
    if(item.result?.source_url&&/^https:\/\/github\.com\//.test(item.result.source_url)){const link=document.createElement('a');link.href=item.result.source_url;link.textContent='原本のコミットを開く';link.target='_blank';link.rel='noopener noreferrer';$('publish-result').append(document.createElement('br'),link);}
