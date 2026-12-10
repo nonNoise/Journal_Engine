@@ -55,6 +55,22 @@ GitHubを使う場合は、プログラムと記事を分けて管理します�
 
 アプリ本体はローカル専用です。Webへ公開する場合は生成した静的ファイルを配置してください。検索順位やAI検索での採用を保証するものではありません。
 
+## 別のPCへの移行
+
+自分のフォークにあるプログラムと、別の非公開GitHubに保存した原稿・設定を組み合わせて復元できます。
+
+```sh
+# 元のPC（Journal停止後）
+python journal.py backup --repo YOUR_NAME/journal-private
+
+# 新しいPC（フォーク取得後）
+python journal.py setup
+python journal.py restore --repo YOUR_NAME/journal-private
+python journal.py
+```
+
+原稿・画像・履歴・設定・使用中のロゴが対象です。認証用パスワード・トークン・秘密鍵は移行先で再設定します。[バックアップと復元の手順](docs/PERSONAL_BACKUP.md)
+
 ## 開発
 
 ```powershell

@@ -43,3 +43,11 @@ def test_missing_environment_fails_without_starting(tmp_path,monkeypatch):
     monkeypatch.setattr(cli,'PYTHON',tmp_path/'missing-python')
     monkeypatch.setattr(cli,'run',lambda *args,**kw:pytest.fail('Should not start a process'))
     assert cli.main(['start'])==1
+
+def test_backup_command_uses_managed_python_and_passes_repository(tmp_path,monkeypatch):
+    python=tmp_path/'python';python.touch()
+    monkeypatch.setattr(cli,'ROOT',tmp_path);monkeypatch.setattr(cli,'PYTHON',python)
+    calls=[]
+    monkeypatch.setattr(cli,'run',lambda args,**kw:calls.append(args))
+    assert cli.main(['backup','--repo','owner/private','--branch','backup'])==0
+    assert calls==[[python,tmp_path/'scripts/personal_backup.py','backup','--repo','owner/private','--branch','backup']]

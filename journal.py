@@ -77,13 +77,21 @@ def status():
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description='ArtifactNoise Engineering Journal - Python launcher')
-    parser.add_argument('command',nargs='?',default='start',choices=('setup','start','stop','status','build','test','package'))
+    parser.add_argument('command',nargs='?',default='start',choices=('setup','start','stop','status','build','test','package','backup','restore'))
     parser.add_argument('--with-system-deps',action='store_true',help='Setup: install Linux browser system packages (may require sudo)')
+    parser.add_argument('--repo',help='Backup/restore: OWNER/PRIVATE_REPOSITORY')
+    parser.add_argument('--branch',help='Backup/restore: repository branch')
     parser.add_argument('--no-browser',action='store_true',help='Start without opening a browser')
     args=parser.parse_args(argv)
     if sys.version_info<(3,12): parser.exit(1,'Python 3.12 or newer is required.\n')
     try:
         if args.command=='setup': setup(args.with_system_deps)
+        elif args.command in ('backup','restore'):
+            require_environment()
+            options=[]
+            if args.repo: options += ['--repo',args.repo]
+            if args.branch: options += ['--branch',args.branch]
+            run([PYTHON,ROOT/'scripts/personal_backup.py',args.command,*options])
         elif args.command=='status': return status()
         elif args.command=='package': run([sys.executable,ROOT/'scripts/package_source.py'])
         elif args.command=='build':

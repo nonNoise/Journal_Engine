@@ -29,3 +29,7 @@
 プログラム本体のMITライセンスと、記事・画像・添付の利用条件は別です。原本には非公開添付やAIプロンプトも含まれます。プログラムの公開コミットには含めません。
 
 従来の単一GitHub設定がある場合はHTML用として維持します。原本用設定は自動コピーしないため、新しく指定してください。
+
+## 別環境からの復元用バックアップ
+
+アプリの原本送信は記事だけを対象とします。設定・履歴・ロゴまで復元する場合は、Journal停止後に `python journal.py backup --repo OWNER/REPO` を実行してください。同じ非公開原本リポジトリの `journal-backup/snapshot.zip` に保存できます。新環境ではsetup後に `python journal.py restore --repo OWNER/REPO` で戻します。[詳しい手順](PERSONAL_BACKUP.md)
