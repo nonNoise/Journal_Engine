@@ -132,3 +132,13 @@ def test_send_only_snapshot_to_root(monkeypatch):
     backup.send_snapshot(config,'test-token',b'zip',lambda *a:None)
     assert calls[0][0]['directory']==''
     assert calls[0][1]=={'journal-backup/snapshot.zip':b'zip'}
+
+def test_local_zip_restore_does_not_request_github_token(tmp_path,monkeypatch):
+    from scripts import personal_backup as cli
+    snapshot=tmp_path/'snapshot.zip';snapshot.write_bytes(b'local snapshot')
+    monkeypatch.setattr(cli,'ROOT',tmp_path)
+    calls=[]
+    monkeypatch.setattr(cli,'restore_snapshot',lambda data:calls.append(data) or 3)
+    monkeypatch.setattr(cli.getpass,'getpass',lambda *args:pytest.fail('Local restore must not ask for token'))
+    assert cli.main(['restore','--file',str(snapshot)])==0
+    assert calls==[b'local snapshot']

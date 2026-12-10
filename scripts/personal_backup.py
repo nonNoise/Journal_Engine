@@ -10,7 +10,7 @@ import httpx
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from fastapi import HTTPException
-from app.services.personal_backup import make_snapshot, restore_snapshot, repo_config, send_snapshot, receive_snapshot
+from app.services.personal_backup import make_snapshot, restore_snapshot, repo_config, send_snapshot, receive_snapshot, MAX_ZIP
 from app.services.upload_transports import PublishError
 from app.services.publisher import get_config
 
@@ -19,11 +19,20 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description='Private GitHub personal backup / restore')
     parser.add_argument('command', choices=('backup','restore'))
     parser.add_argument('--repo', help='OWNER/PRIVATE_REPOSITORY; defaults to configured article repository')
+    parser.add_argument('--file',type=Path,help='Downloaded snapshot ZIP (restore only; no GitHub token needed)')
     parser.add_argument('--branch', help='Defaults to configured branch, otherwise main')
     args = parser.parse_args(argv)
     try:
         if (ROOT / '.runtime/server.json').exists():
             raise PublishError('Stop Journal first: python journal.py stop')
+        if args.file:
+            if args.command!='restore' or args.repo or args.branch:
+                raise PublishError('--file is for restore only and cannot be combined with --repo/--branch.')
+            if args.file.stat().st_size > MAX_ZIP:
+                raise PublishError('Snapshot exceeds 95 MB.')
+            count=restore_snapshot(args.file.read_bytes())
+            print(f'Restored {count} files. Start with: python journal.py')
+            return 0
         saved = get_config()['github_source']
         repository = args.repo or (saved['owner'] + '/' + saved['repo'] if saved['owner'] and saved['repo'] else '')
         branch = args.branch or (saved['branch'] if not args.repo else 'main')

@@ -13,6 +13,7 @@ from app.services import storage as store, exporter
 from app.services.upload_transports import upload_sftp, upload_github, probe_ssh, PublishError, github_path
 
 DEFAULTS={'ssh':dict(host='',port=22,username='',remote_dir='/var/www/journal',key_file='',fingerprint=''),
+          'ssh_source':dict(host='',port=22,username='',remote_dir='/var/backups/journal',key_file='',fingerprint=''),
           'github':dict(owner='',repo='',branch='main',directory='docs'),
           'github_source':dict(owner='',repo='',branch='main',directory='')}
 LOCK=threading.RLock()
@@ -60,12 +61,20 @@ def validate_config(data, target=None):
                 if type(v) is not int or not 1<=v<=65535: raise HTTPException(422,'SSHポートが不正です')
             elif not isinstance(v,str) or len(v)>2000 or any(ord(c)<32 for c in v):
                 raise HTTPException(422,'接続設定の文字列が不正です')
-    ssh=current['ssh']
-    if ssh['host'] and not re.fullmatch(r'[A-Za-z0-9_.:\-]+',ssh['host']): raise HTTPException(422,'SSHホスト名が不正です')
-    paths=[ssh['remote_dir']]+[current[k]['directory'] for k in ('github','github_source')]
+    for kind in ('ssh','ssh_source'):
+        ssh=current[kind]
+        if ssh['host'] and not re.fullmatch(r'[A-Za-z0-9_.:\-]+',ssh['host']): raise HTTPException(422,'SSHホスト名が不正です')
+        if not ssh['remote_dir'].startswith('/') or not ssh['remote_dir'].rstrip('/'): raise HTTPException(422,'SSHは専用フォルダーの絶対パスを指定してください')
+        if ssh['fingerprint'] and not re.fullmatch(r'SHA256:[A-Za-z0-9+/]{43}',ssh['fingerprint']): raise HTTPException(422,'SSHホスト鍵の指紋が不正です')
+        if target==kind and not all(ssh[k] for k in ('host','username','fingerprint')): raise HTTPException(422,'SSHホスト名・ユーザー名・ホスト鍵を設定してください')
+    paths=[current[k]['remote_dir'] for k in ('ssh','ssh_source')]+[current[k]['directory'] for k in ('github','github_source')]
     for path in paths:
         if '\\' in path or any(p in ('.','..','.git','.github') for p in path.split('/')): raise HTTPException(422,'保存先のパスが不正です')
-    if not ssh['remote_dir'].startswith('/') or not ssh['remote_dir'].rstrip('/'): raise HTTPException(422,'SSHは専用フォルダーの絶対パスを指定してください')
+    public_ssh=current['ssh'];private_ssh=current['ssh_source']
+    if public_ssh['host'] and (public_ssh['host'].lower(),public_ssh['port'])==(private_ssh['host'].lower(),private_ssh['port']):
+        public_dir=public_ssh['remote_dir'].rstrip('/');private_dir=private_ssh['remote_dir'].rstrip('/')
+        if public_dir==private_dir or public_dir.startswith(private_dir+'/') or private_dir.startswith(public_dir+'/'):
+            raise HTTPException(422,'公開用と原稿用のSSHフォルダーは、互いに含まれない別の場所を指定してください')
     for kind in ('github','github_source'):
         gh=current[kind]
         if gh['directory'].startswith('/') or ':' in gh['directory']: raise HTTPException(422,'GitHub保存先は相対パスで指定してください')
@@ -76,8 +85,6 @@ def validate_config(data, target=None):
         if target==kind and not all(gh[k] for k in ('owner','repo','branch')): raise HTTPException(422,('記事原本用' if kind=='github_source' else 'HTML用')+'GitHubの所有者・リポジトリを設定してください')
     public=current['github'];source=current['github_source']
     if all(public[k] and source[k] for k in ('owner','repo')) and (public['owner'].lower(),public['repo'].lower())==(source['owner'].lower(),source['repo'].lower()): raise HTTPException(422,'記事原本とHTMLには別々の非公開リポジトリを指定してください')
-    if ssh['fingerprint'] and not re.fullmatch(r'SHA256:[A-Za-z0-9+/]{43}',ssh['fingerprint']): raise HTTPException(422,'SSHホスト鍵の指紋が不正です')
-    if target=='ssh' and not all(ssh[k] for k in ('host','username','fingerprint')): raise HTTPException(422,'SSHホスト名・ユーザー名・ホスト鍵を設定してください')
     return current
 
 def save_config(data):
@@ -86,20 +93,22 @@ def save_config(data):
     return values
 
 def ssh_fingerprint(data):
-    cfg=validate_config({'ssh':{'host':data.get('host',''),'port':data.get('port',22)}})['ssh']
-    if not cfg['host']: raise HTTPException(422,'SSHホスト名を入力してください')
+    cfg={'host':data.get('host',''),'port':data.get('port',22)}
+    if not isinstance(cfg['host'],str) or not re.fullmatch(r'[A-Za-z0-9_.:\-]{1,2000}',cfg['host']): raise HTTPException(422,'SSHホスト名を入力してください')
+    if type(cfg['port']) is not int or not 1<=cfg['port']<=65535: raise HTTPException(422,'SSHポートが不正です')
     try: return probe_ssh(cfg['host'],cfg['port'])
     except Exception as exc: raise HTTPException(400,'SSHホスト鍵を取得できません。ホスト名・ポート・接続状態を確認してください。') from exc
 
 def prepare(data):
     target=data.get('target'); mode=data.get('mode','public'); ids=data.get('ids',[])
-    if target not in ('ssh','github') or mode not in ('public','source','both'):
+    if target not in ('ssh','github') or mode not in ('public','source','both','backup'):
         raise HTTPException(422,'アップロード先または対象が不正です')
-    if target=='ssh' and mode!='public': raise HTTPException(422,'SSHは公開ファイルのみ送信できます')
+    if target=='ssh' and mode=='both': raise HTTPException(422,'SSHは生成物と原稿を個別に送信してください')
     if not isinstance(ids,list) or not all(isinstance(x,str) for x in ids): raise HTTPException(422,'記事指定が不正です')
-    selected='github_source' if target=='github' and mode=='source' else target
+    selected=target+'_source' if mode in ('source','backup') else target
     values=validate_config(data.get('config',{}),selected)
     cfg=values[selected]
+    if target=='github' and mode=='backup': cfg=cfg|{'directory':''}
     if target=='github' and mode=='both':
         validate_config(data.get('config',{}),'github_source')
         cfg=cfg|{'source_config':values['github_source']}
@@ -122,7 +131,14 @@ def prepare(data):
         public_index=[]
         public_records=[]
         routes={}
-        for aid in dict.fromkeys(ids):
+        if mode=='backup':
+            from app.services.personal_backup import make_snapshot, REMOTE_PATH
+            for article in (store.DATA/'articles').glob('*'):
+                if article.is_dir() and not article.name.startswith('.'): store.read(article.name)
+            try: content,_=make_snapshot(root=store.ROOT,data=store.DATA,values=settings(),connection=values)
+            except PublishError as exc: raise HTTPException(400,str(exc)) from exc
+            add(REMOTE_PATH,content)
+        for aid in dict.fromkeys([] if mode=='backup' else ids):
             article=store.folder(aid)
             if mode in ('source','both'):
                 source=store.read(aid)
@@ -239,11 +255,11 @@ def start(job_id, credentials, confirmed):
     with LOCK:
         item=PLANS.get(job_id)
         if not item or time.monotonic()-item['created']>1800: raise HTTPException(410,'送信確認の有効期限が切れました')
-        if item['mode']!='source' and item.get('footer_settings',{})!=footer_settings(settings()):
+        if item['mode'] not in ('source','backup') and item.get('footer_settings',{})!=footer_settings(settings()):
             raise HTTPException(409,'フッター設定が変更されました。送信ファイルを再確認してください。')
-        if item['mode']!='source' and item.get('google_analytics_id','')!=settings().get('google_analytics_id',''):
+        if item['mode'] not in ('source','backup') and item.get('google_analytics_id','')!=settings().get('google_analytics_id',''):
             raise HTTPException(409,'Google Analytics設定が変更されました。送信ファイルを再確認してください。')
-        if item['mode']!='source' and item.get('base_url','')!=settings().get('base_url','').rstrip('/'):
+        if item['mode'] not in ('source','backup') and item.get('base_url','')!=settings().get('base_url','').rstrip('/'):
             raise HTTPException(409,'公開先ベースURLが変更されました。送信ファイルを再確認してください。')
         if item['state']!='prepared': raise HTTPException(409,'この送信は既に実行済みです')
         item['state']='running'

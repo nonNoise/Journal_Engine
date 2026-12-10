@@ -24,3 +24,36 @@ initPublisher({api:async path=>path==='/publisher/config'?window.cfg:path==='/ar
         page.evaluate("window.job.state='complete';window.job.transfer.phase='complete'")
         expect(page.locator('#publish-state')).to_contain_text('展開・上書き完了',timeout=5000)
         browser.close()
+
+def test_destination_forms_and_backup_selection():
+    script=(ROOT/'frontend/publisher.js').read_text('utf-8').replace('export function initPublisher','function initPublisher',1)
+    with sync_playwright() as p:
+        browser=p.chromium.launch();page=browser.new_page()
+        page.route('**/*',lambda r:r.fulfill(content_type='text/html',body='<button id="upload-manager">Upload</button><button id="upload-editor">Upload</button><dialog id="modal"><div id="modal-body"></div></dialog>'))
+        page.goto('http://journal.test/')
+        page.evaluate('(cfg)=>{window.cfg=cfg;window.calls=[];}',DEFAULTS)
+        page.add_script_tag(content=script+"""
+initPublisher({api:async (path,options)=>{window.calls.push({path,options});if(path==='/publisher/config')return window.cfg;if(path==='/articles')return [{id:'a',title:'Article',status:'draft',html_exists:false}];return {id:'plan',target:options.body.target,mode:options.body.mode,destination:'private destination',total:1,manifest:[{remote_path:'journal-backup/snapshot.zip',size:1}]};},esc:x=>String(x??''),dialog:(title,body)=>{document.querySelector('#modal-body').innerHTML=body;const d=document.querySelector('#modal');if(!d.open)d.showModal();},toast:()=>{},getCurrentId:()=>null,saveCurrent:async()=>{}});
+""")
+        page.click('#upload-manager')
+        expect(page.locator('#publish-ssh')).to_be_visible()
+        expect(page.locator('#publish-ssh_source')).to_be_hidden()
+        page.select_option('#publish-mode','source')
+        expect(page.locator('#publish-ssh_source')).to_be_visible()
+        expect(page.locator('#publish-ssh')).to_be_hidden()
+        page.fill('#publish-ssh_source-host','private.example')
+        page.click('#publish-save-config')
+        saved=page.evaluate("window.calls.find(x=>x.options?.method==='PUT').options.body")
+        assert saved['ssh_source']['host']=='private.example' and saved['ssh']['host']==''
+        page.select_option('#publish-mode','backup')
+        expect(page.locator('#publish-selection')).to_be_hidden()
+        expect(page.locator('#publish-catalog')).to_be_disabled()
+        page.select_option('#publish-target','github')
+        expect(page.locator('#publish-github-source')).to_be_visible()
+        expect(page.locator('#publish-github')).to_be_hidden()
+        page.click('#publish-prepare')
+        expect(page.locator('#publish-ack')).to_be_visible()
+        payload=page.evaluate("window.calls.find(x=>x.path==='/publisher/plan').options.body")
+        assert payload['mode']=='backup' and payload['target']=='github' and payload['ids']==[] and payload['include_catalog'] is False
+        expect(page.locator('#modal-body')).to_contain_text('復元用バックアップ')
+        browser.close()

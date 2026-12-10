@@ -48,7 +48,8 @@ def make_snapshot(root=ROOT, data=DATA, values=None, connection=None):
     connection = {kind: {key: connection.get(kind, {}).get(key, default)
                         for key, default in defaults.items()}
                   for kind, defaults in PUBLISH_DEFAULTS.items()}
-    connection['ssh']['key_file'] = ''  # The source machine's key path is not portable.
+    for kind in ('ssh','ssh_source'):
+        connection[kind]['key_file'] = ''  # Local key paths are not portable.
     files = {'workspace/settings.json': json_bytes(values),
              'workspace/publisher.json': json_bytes(connection)}
     total = sum(map(len, files.values()))

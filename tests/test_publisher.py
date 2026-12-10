@@ -258,3 +258,47 @@ def test_root_catalog_links_and_legacy_url(workspace):
             if resolved.hostname=='example.test': assert resolved.path.lstrip('/') in files
     with pytest.raises(HTTPException,match='掲載した記事'):
         pub.prepare(request(aid)|{'include_catalog':True,'ids':[]})
+
+def private_ssh_config():
+    return {'host':'private.example','username':'backup','remote_dir':'/home/backup/journal','fingerprint':'SHA256:'+'A'*43}
+
+
+def test_ssh_source_uses_independent_destination(workspace):
+    aid=prepared_article()
+    payload=dict(target='ssh',mode='source',ids=[aid],config={'ssh_source':private_ssh_config()})
+    plan=pub.prepare(payload)
+    assert plan['destination'].startswith('backup@private.example:22/home/backup/journal')
+    assert all(row['remote_path'].startswith('/home/backup/journal/source/articles/') for row in plan['manifest'])
+    assert b'PRIVATE_PROMPT' in pub.PLANS[plan['id']]['files'][f'source/articles/{aid}/article.md']
+
+
+@pytest.mark.parametrize('directory',['/public','/public/private','/'])
+def test_private_ssh_cannot_overlap_public(workspace,directory):
+    public=private_ssh_config()|{'remote_dir':'/public'}
+    private=private_ssh_config()|{'remote_dir':directory}
+    with pytest.raises(HTTPException):
+        pub.validate_config({'ssh':public,'ssh_source':private})
+
+
+def test_ssh_private_settings_do_not_save_password(workspace):
+    cfg=pub.save_config({'ssh_source':private_ssh_config()|{'password':'DO_NOT_SAVE','passphrase':'DO_NOT_SAVE'}})
+    assert cfg['ssh_source']['host']=='private.example'
+    assert 'DO_NOT_SAVE' not in (storage.DATA/'publisher.json').read_text('utf-8')
+
+
+@pytest.mark.parametrize('target',['ssh','github'])
+def test_browser_backup_contains_all_articles_and_settings(workspace,monkeypatch,target):
+    from app.config import DEFAULTS
+    from app.services.personal_backup import inspect_snapshot
+    monkeypatch.setattr(pub,'settings',lambda:DEFAULTS|{'company':'Backup company'})
+    first=storage.create('First');second=storage.create('Second')
+    cfg={'ssh_source':private_ssh_config(),'github_source':{'owner':'owner','repo':'private','directory':'ignored-for-backup'}}
+    plan=pub.prepare(dict(target=target,mode='backup',ids=[],config=cfg))
+    snapshot=pub.PLANS[plan['id']]['files']['journal-backup/snapshot.zip']
+    files=inspect_snapshot(snapshot,workspace/'restore',workspace/'restore/workspace')
+    for article in (first,second):
+        assert 'workspace/articles/'+article['metadata']['id']+'/article.md' in files
+    assert json.loads(files['workspace/settings.json'])['company']=='Backup company'
+    assert json.loads(files['workspace/publisher.json'])['ssh_source']['key_file']==''
+    if target=='github':assert plan['manifest'][0]['remote_path']=='journal-backup/snapshot.zip'
+    else:assert plan['manifest'][0]['remote_path']=='/home/backup/journal/journal-backup/snapshot.zip'

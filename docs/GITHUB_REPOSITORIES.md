@@ -33,3 +33,5 @@
 ## 別環境からの復元用バックアップ
 
 アプリの原本送信は記事だけを対象とします。設定・履歴・ロゴまで復元する場合は、Journal停止後に `python journal.py backup --repo OWNER/REPO` を実行してください。同じ非公開原本リポジトリの `journal-backup/snapshot.zip` に保存できます。新環境ではsetup後に `python journal.py restore --repo OWNER/REPO` で戻します。[詳しい手順](PERSONAL_BACKUP.md)
+
+ブラウザーでも「アップロード」→「復元用バックアップ」から全記事・設定・履歴・ロゴを送信できます。「送信する内容」と「送信方法」で用途を選び、それぞれの接続設定を保存してください。SSHにも記事データ・バックアップ専用の接続設定があります。

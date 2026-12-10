@@ -80,6 +80,7 @@ def main(argv=None):
     parser.add_argument('command',nargs='?',default='start',choices=('setup','start','stop','status','build','test','package','backup','restore'))
     parser.add_argument('--with-system-deps',action='store_true',help='Setup: install Linux browser system packages (may require sudo)')
     parser.add_argument('--repo',help='Backup/restore: OWNER/PRIVATE_REPOSITORY')
+    parser.add_argument('--file',help='Restore: downloaded snapshot.zip instead of GitHub')
     parser.add_argument('--branch',help='Backup/restore: repository branch')
     parser.add_argument('--no-browser',action='store_true',help='Start without opening a browser')
     args=parser.parse_args(argv)
@@ -91,6 +92,7 @@ def main(argv=None):
             options=[]
             if args.repo: options += ['--repo',args.repo]
             if args.branch: options += ['--branch',args.branch]
+            if args.file: options += ['--file',str(Path(args.file).resolve())]
             run([PYTHON,ROOT/'scripts/personal_backup.py',args.command,*options])
         elif args.command=='status': return status()
         elif args.command=='package': run([sys.executable,ROOT/'scripts/package_source.py'])
