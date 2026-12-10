@@ -4,7 +4,7 @@
 
 Journal Engine（ArtifactNoise Engineering Journal）は、Markdownで技術日誌を書き、画像・実験データと一緒に管理できるローカルアプリケーションです。記録した記事を、単独で閲覧できる静的HTMLや日本語PDFとして出力できます。
 
-MIT License · Python 3.12+ · Node.js 22.12+ · Windowsで動作確認済み
+MIT License · Python 3.12 / 3.13 · Windows / Linux / Mac向けセットアップ
 
 ## できること
 
@@ -18,12 +18,14 @@ MIT License · Python 3.12+ · Node.js 22.12+ · Windowsで動作確認済み
 
 ## はじめる
 
-Python **3.12以上**とNode.js **22.12以上**をインストールし、取得したプロジェクトフォルダーで実行してください。
+Python **3.12または3.13**をインストールし、取得したプロジェクトフォルダーで実行してください。Node.jsは未導入なら自動でプロジェクト内に用意します。
 
 ```powershell
 python journal.py setup
 python journal.py
 ```
+
+Macでは `python3.13`、Ubuntuでは `python3` を使用してください。Linuxでは `setup --with-system-deps` でPDFに必要なOSライブラリも導入できます。詳しくは **[OS別セットアップ手順](docs/SETUP.md)** を参照してください。
 
 初回セットアップでは依存ライブラリとPDF生成用Chromiumをダウンロードします。完了後、起動するとブラウザーで [http://127.0.0.1:8765](http://127.0.0.1:8765) が開きます。
 
