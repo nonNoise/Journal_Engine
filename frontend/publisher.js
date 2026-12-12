@@ -8,6 +8,7 @@ export function initPublisher({api,esc,dialog,toast,saveCurrent}){
   const [cfg,articles]=await Promise.all([api('/publisher/config'),api('/articles')]);
 
   const field=(kind,key,label,type='text')=>`<label>${label}<input id="publish-${kind}-${key}" type="${type}" value="${esc(cfg[kind][key])}" autocomplete="off"></label>`;
+  const githubURL=kind=>`<label>GitHub保存先（SSH URL）<input id="publish-${kind}-url" value="${esc(cfg[kind].owner&&cfg[kind].repo?'git@github.com:'+cfg[kind].owner+'/'+cfg[kind].repo+'.git':'')}" placeholder="git@github.com:OWNER/REPOSITORY.git" autocomplete="off" spellcheck="false"></label>`;
   const githubAuth=kind=>`<label>GitHubへの送信方式<select id="publish-${kind}-transport"><option value="ssh" ${cfg[kind].transport==='ssh'?'selected':''}>SSH鍵（トークン不要）</option><option value="api" ${cfg[kind].transport!=='ssh'?'selected':''}>HTTPS API（トークン）</option></select></label><p class="muted">SSH鍵はアプリを起動したユーザーの既存設定を使用します。Git・OpenSSHと、登録済みのGitHubホスト鍵が必要です。鍵にパスフレーズがある場合はSSH Agentへ登録してください。</p>`;
   const sshFields=(kind,title)=>`<fieldset id="publish-${kind}"><legend>${title}</legend>${field(kind,'host','ホスト名')}${field(kind,'port','ポート','number')}${field(kind,'username','ユーザー名')}${field(kind,'remote_dir','送信先フォルダー（絶対パス）')}${field(kind,'key_file','秘密鍵のファイルパス（空欄でSSH Agent・既定鍵）')}<p class="muted">秘密鍵そのものはコピー・保存しません。</p>${field(kind,'fingerprint','ホスト鍵の指紋（SHA256:…）')}<button id="publish-${kind}-probe">接続先のホスト鍵を取得</button><p class="muted">初回は指紋をサーバー管理者の情報と照合してください。</p>${kind==='ssh_source'?'<p class="danger">原稿には非公開情報が含まれます。Webから閲覧できない専用フォルダーを指定してください。公開用フォルダーの中には置かないでください。</p>':''}</fieldset>`;
   dialog('一括アップロード・送信設定',`<div class="publish-form">
@@ -15,14 +16,15 @@ export function initPublisher({api,esc,dialog,toast,saveCurrent}){
    <label>送信方法<select id="publish-target"><option value="ssh">SSH / SFTPサーバー</option><option value="github">GitHub（非公開リポジトリ）</option></select></label>
    <p class="muted">生成物用と記事データ用の接続設定を別々に保存できます。復元用バックアップは記事データ用の接続先を使用します。</p>
    ${sshFields('ssh','生成物用 SSH接続設定')}${sshFields('ssh_source','記事データ・バックアップ用 SSH接続設定')}
-   <fieldset id="publish-github"><legend>生成物用 GitHub（非公開リポジトリ）</legend>${githubAuth('github')}${field('github','owner','所有者（ユーザー名・組織名）')}${field('github','repo','リポジトリ名')}${field('github','branch','送信先ブランチ（未作成なら自動作成）')}${field('github','directory','保存先（通常 docs、空欄でルート）')}<p class="muted">非公開リポジトリを指定してください。空のリポジトリも自動で初期化します。Web公開はSSHなどで別途行います。</p></fieldset>
-   <fieldset id="publish-github-source"><legend>記事データ・バックアップ用 GitHub（別の非公開リポジトリ）</legend>${githubAuth('github_source')}${field('github_source','owner','所有者（ユーザー名・組織名）')}${field('github_source','repo','原本用リポジトリ名')}${field('github_source','branch','送信先ブランチ（未作成なら自動作成）')}<input id="publish-github_source-directory" type="hidden" value=""><p class="muted">記事データは source/articles/、復元用バックアップは journal-backup/snapshot.zip に保存します。生成物用とは別の非公開リポジトリを指定してください。</p></fieldset>
+   <fieldset id="publish-github"><legend>生成物用 GitHub（非公開リポジトリ）</legend>${githubAuth('github')}${githubURL('github')}${field('github','branch','送信先ブランチ（未作成なら自動作成）')}${field('github','directory','保存先（通常 docs、空欄でルート）')}<p class="muted">非公開リポジトリを指定してください。空のリポジトリも自動で初期化します。Web公開はSSHなどで別途行います。</p></fieldset>
+   <fieldset id="publish-github-source"><legend>記事データ・バックアップ用 GitHub（別の非公開リポジトリ）</legend>${githubAuth('github_source')}${githubURL('github_source')}${field('github_source','branch','送信先ブランチ（未作成なら自動作成）')}<input id="publish-github_source-directory" type="hidden" value=""><p class="muted">記事データは source/articles/、復元用バックアップは journal-backup/snapshot.zip に保存します。生成物用とは別の非公開リポジトリを指定してください。</p></fieldset>
    <button id="publish-save-config">接続設定を保存</button>
    <p id="publish-source-note" class="danger" hidden></p>
    <p id="publish-scope" class="muted"></p>
    <p class="muted">パスワード・トークンは送信時に入力します。接続設定やバックアップには保存しません。</p>
    <button id="publish-prepare" class="primary">一括送信の内容を確認</button><button id="publish-last">前回の送信状況を見る</button></div>`);
-  function values(){return Object.fromEntries(['ssh','ssh_source','github','github_source'].map(kind=>[kind,Object.fromEntries(Object.keys(cfg[kind]).map(key=>[key,key==='port'?Number($('publish-'+kind+'-'+key).value):$('publish-'+kind+'-'+key).value.trim()]))]));}
+  function values(){return Object.fromEntries(['ssh','ssh_source','github','github_source'].map(kind=>[kind,Object.fromEntries((kind.startsWith('github')?['url','transport','branch','directory']:Object.keys(cfg[kind])).map(key=>[key,key==='port'?Number($('publish-'+kind+'-'+key).value):$('publish-'+kind+'-'+key).value.trim()]))]));}
+  for(const kind of ['github','github_source'])$('publish-'+kind+'-url').oninput=()=>{if($('publish-'+kind+'-url').value.trim().startsWith('git@github.com:'))$('publish-'+kind+'-transport').value='ssh';};
   const change=()=>{
    const ssh=$('publish-target').value==='ssh';
    const mode=$('publish-mode').value,personal=mode==='source'||mode==='backup';

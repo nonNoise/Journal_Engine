@@ -128,8 +128,7 @@ def test_browser_create_edit_paste_save_export(tmp_path):
                 page.locator('#modal-close').click()
                 page.locator('#upload-manager').click()
                 page.locator('#publish-target').select_option('github')
-                page.locator('#publish-github-owner').fill('example-owner')
-                page.locator('#publish-github-repo').fill('example-journal')
+                page.locator('#publish-github-url').fill('git@github.com:example-owner/example-journal.git')
                 page.locator('#publish-mode').select_option('public')
                 expect(page.locator('#publish-scope')).to_contain_text('公開状態の全1記事')
                 assert page.locator('input[name=publish-article]').count()==0

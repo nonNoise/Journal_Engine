@@ -354,3 +354,23 @@ def test_github_initialization_race_never_overwrites_readme(monkeypatch):
     with pytest.raises(tx.PublishError):
         tx.upload_github({'owner':'o','repo':'r','branch':'main','directory':''},{'article.md':b'new'},{'token':'secret'},lambda *args:None)
     assert len([r for r in calls if r.method!='GET'])==1
+
+@pytest.mark.parametrize('url',[ 'git@github.com:ArtifactNoise/Kitagami_Blog.git', 'git@github.com:ArtifactNoise/Kitagami_Blog', ' git@github.com:ArtifactNoise/Kitagami_Blog.git '])
+def test_github_url_config_roundtrip(workspace,url):
+    cfg=pub.save_config({'github_source':{'url':url}})
+    assert cfg['github_source']['owner']=='ArtifactNoise'
+    assert cfg['github_source']['repo']=='Kitagami_Blog'
+    assert cfg['github_source']['transport']=='ssh'
+    assert pub.get_config()['github_source']==cfg['github_source']
+    cleared=pub.save_config({'github_source':{'url':''}})
+    assert cleared['github_source']['owner']==cleared['github_source']['repo']==''
+
+
+@pytest.mark.parametrize('url',['git@evil.example:owner/repo.git','git@github.com:owner/../repo.git','git@github.com:owner/repo.git;whoami','git@github.com:./repo.git','git@github.com:owner/..','https://user:secret@github.com/owner/repo','git@github.com:owner/repo.git\nextra'])
+def test_invalid_github_urls_rejected(workspace,url):
+    with pytest.raises(HTTPException):pub.validate_config({'github_source':{'url':url}})
+
+
+def test_github_url_cannot_bypass_separate_repo_rule(workspace):
+    with pytest.raises(HTTPException,match='別々'):
+        pub.validate_config({'github':{'url':'git@github.com:owner/repo.git'},'github_source':{'owner':'OWNER','repo':'REPO'}})

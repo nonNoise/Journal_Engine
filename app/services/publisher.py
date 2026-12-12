@@ -48,12 +48,27 @@ def get_config():
     saved=json.loads(path.read_text('utf-8')) if path.exists() else {}
     return {kind:{k:saved.get(kind,{}).get(k,v) for k,v in defaults.items()} for kind,defaults in DEFAULTS.items()}
 
+def parse_github_url(value):
+    if not isinstance(value,str) or len(value)>2000:
+        raise HTTPException(422,'GitHub保存先URLが不正です')
+    value=value.strip()
+    if not value: return '', ''
+    match=re.fullmatch(r'git@github\.com:([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?',value)
+    if not match or any(part in ('.','..') for part in match.groups()):
+        raise HTTPException(422,'GitHub保存先は git@github.com:OWNER/REPOSITORY.git の形式で入力してください')
+    return match.groups()
+
+
 def validate_config(data, target=None):
     if not isinstance(data,dict): raise HTTPException(422,'接続設定が不正です')
     current=get_config()
     for kind,defaults in DEFAULTS.items():
         incoming=data.get(kind,{})
         if not isinstance(incoming,dict): raise HTTPException(422,'接続設定が不正です')
+        if kind in ('github','github_source') and 'url' in incoming:
+            owner,repo=parse_github_url(incoming['url'])
+            incoming=incoming|{'owner':owner,'repo':repo}
+            if owner and 'transport' not in incoming: incoming['transport']='ssh'
         for k in defaults:
             if k in incoming: current[kind][k]=incoming[k]
         for k,v in current[kind].items():
