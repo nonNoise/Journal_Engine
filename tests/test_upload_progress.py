@@ -33,7 +33,7 @@ def test_destination_forms_and_backup_selection():
         page.goto('http://journal.test/')
         page.evaluate('(cfg)=>{window.cfg=cfg;window.calls=[];}',DEFAULTS)
         page.add_script_tag(content=script+"""
-initPublisher({api:async (path,options)=>{window.calls.push({path,options});if(path==='/publisher/config')return window.cfg;if(path==='/articles')return [{id:'a',title:'Article',status:'draft',html_exists:false}];return {id:'plan',target:options.body.target,mode:options.body.mode,destination:'private destination',total:1,manifest:[{remote_path:'journal-backup/snapshot.zip',size:1}]};},esc:x=>String(x??''),dialog:(title,body)=>{document.querySelector('#modal-body').innerHTML=body;const d=document.querySelector('#modal');if(!d.open)d.showModal();},toast:()=>{},getCurrentId:()=>null,saveCurrent:async()=>{}});
+initPublisher({api:async (path,options)=>{window.calls.push({path,options});if(path==='/publisher/config')return window.cfg;if(path==='/articles')return [{id:'a',title:'Article',status:'draft',html_exists:false}];return {id:'plan',target:options.body.target,mode:options.body.mode,github_auth:options.body.config.github_source.transport,destination:'private destination',total:1,manifest:[{remote_path:'journal-backup/snapshot.zip',size:1}]};},esc:x=>String(x??''),dialog:(title,body)=>{document.querySelector('#modal-body').innerHTML=body;const d=document.querySelector('#modal');if(!d.open)d.showModal();},toast:()=>{},getCurrentId:()=>null,saveCurrent:async()=>{}});
 """)
         page.click('#upload-manager')
         expect(page.locator('#publish-ssh')).to_be_visible()
@@ -51,9 +51,13 @@ initPublisher({api:async (path,options)=>{window.calls.push({path,options});if(p
         page.select_option('#publish-target','github')
         expect(page.locator('#publish-github-source')).to_be_visible()
         expect(page.locator('#publish-github')).to_be_hidden()
+        page.select_option('#publish-github_source-transport','ssh')
         page.click('#publish-prepare')
         expect(page.locator('#publish-ack')).to_be_visible()
         payload=page.evaluate("window.calls.find(x=>x.path==='/publisher/plan-all').options.body")
         assert payload['mode']=='backup' and payload['target']=='github' and 'ids' not in payload and 'include_catalog' not in payload
         expect(page.locator('#modal-body')).to_contain_text('復元用バックアップ')
+        expect(page.locator('#modal-body')).to_contain_text('既存のSSH鍵')
+        assert page.locator('#publish-token').count()==0
+        assert payload['config']['github_source']['transport']=='ssh'
         browser.close()

@@ -125,6 +125,9 @@ def github_path(config, path):
     return prefix+'/'+path if prefix else path
 
 def upload_github(config, files, credentials, progress):
+    if config.get('transport','api')=='ssh':
+        from app.services.github_ssh import upload
+        return upload(config,files,credentials,progress)
     token=credentials.get('token','')
     if not token: raise PublishError('GitHubトークンを入力してください。')
     root=f"/repos/{config['owner']}/{config['repo']}"

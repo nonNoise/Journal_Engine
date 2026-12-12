@@ -14,8 +14,8 @@ from app.services.upload_transports import upload_sftp, upload_github, probe_ssh
 
 DEFAULTS={'ssh':dict(host='',port=22,username='',remote_dir='/var/www/journal',key_file='',fingerprint=''),
           'ssh_source':dict(host='',port=22,username='',remote_dir='/var/backups/journal',key_file='',fingerprint=''),
-          'github':dict(owner='',repo='',branch='main',directory='docs'),
-          'github_source':dict(owner='',repo='',branch='main',directory='')}
+          'github':dict(transport='api',owner='',repo='',branch='main',directory='docs'),
+          'github_source':dict(transport='api',owner='',repo='',branch='main',directory='')}
 LOCK=threading.RLock()
 PLANS={}
 EXECUTOR=ThreadPoolExecutor(max_workers=1,thread_name_prefix='journal-upload')
@@ -77,6 +77,7 @@ def validate_config(data, target=None):
             raise HTTPException(422,'公開用と原稿用のSSHフォルダーは、互いに含まれない別の場所を指定してください')
     for kind in ('github','github_source'):
         gh=current[kind]
+        if gh['transport'] not in ('api','ssh'): raise HTTPException(422,'GitHub認証方式が不正です')
         if gh['directory'].startswith('/') or ':' in gh['directory']: raise HTTPException(422,'GitHub保存先は相対パスで指定してください')
         if gh['directory'].strip('/').split('/')[0]=='source': raise HTTPException(422,'sourceは原本用です')
         for k in ('owner','repo'):
@@ -257,7 +258,7 @@ def status(job_id):
         destination=f"{cfg['username']}@{cfg['host']}:{cfg['port']}{cfg['remote_dir']}" if item['target']=='ssh' else f"github.com/{cfg['owner']}/{cfg['repo']} / {cfg['branch']} / {cfg['directory'] or '(root)'}"
         if 'source_config' in cfg:
             source=cfg['source_config'];destination+=' (HTML) / '+source['owner']+'/'+source['repo']+' / '+source['branch']+' (記事原本)'
-        return {k:item[k] for k in ('id','state','target','mode','manifest','total','done','current','result','error','transfer')}|dict(destination=destination)
+        return {k:item[k] for k in ('id','state','target','mode','manifest','total','done','current','result','error','transfer')}|dict(destination=destination,github_auth=('api' if any(c.get('transport','api')=='api' for c in [cfg]+([cfg['source_config']] if 'source_config' in cfg else [])) else 'ssh'))
 
 def start(job_id, credentials, confirmed):
     if confirmed is not True: raise HTTPException(400,'送信対象を確認してから実行してください')
