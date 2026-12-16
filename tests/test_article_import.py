@@ -9,7 +9,6 @@ def test_import_git(tmp_path,monkeypatch,kind):
     remote=tmp_path/'remote.git'
     real=subprocess.run
     real(['git','init','--bare',str(remote)],check=True,capture_output=True)
-    monkeypatch.setattr(ssh,'ROOT',tmp_path)
     monkeypatch.setattr(ssh,'check_private',lambda config:None)
     def local(args,**kwargs):
         if 'remote' in args and 'add' in args:

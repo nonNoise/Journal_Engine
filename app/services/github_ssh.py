@@ -1,6 +1,7 @@
 """GitHub push over existing OpenSSH credentials, without checkout or hooks."""
 from contextlib import contextmanager
 import os
+import logging
 import re
 import shutil
 import shlex
@@ -8,7 +9,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 import httpx
-from app.config import ROOT
+from app.services.file_operations import retry_io
 from app.services.storage import safe
 from app.services.upload_transports import PublishError, github_path
 
@@ -28,6 +29,20 @@ def check_private(config):
 
 
 @contextmanager
+def temporary_repository():
+    # Git object files should never be synced with the project (e.g. Dropbox).
+    directory = tempfile.TemporaryDirectory(prefix='journal-github-ssh-')
+    try:
+        yield directory.name
+    finally:
+        try:
+            retry_io(directory.cleanup)
+        except OSError:
+            # Do not discard an already downloaded snapshot or report a successful push as failed.
+            logging.getLogger(__name__).warning('Git temporary directory cleanup failed: %s', directory.name, exc_info=True)
+
+
+@contextmanager
 def repository(config):
     git=shutil.which('git')
     if not git or not shutil.which('ssh'):raise PublishError('GitとOpenSSHをインストールし、アプリを再起動してください。')
@@ -35,8 +50,7 @@ def repository(config):
         if not re.fullmatch(r'[A-Za-z0-9_.-]+',config[key]) or config[key] in ('.','..'):
             raise PublishError('GitHubリポジトリ名が不正です。')
     check_private(config)
-    runtime=ROOT/'.runtime';runtime.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='github-ssh-',dir=runtime) as temporary:
+    with temporary_repository() as temporary:
         work=Path(temporary);hooks=work/'empty-hooks';hooks.mkdir()
         # Keep SSH_AUTH_SOCK and ~/.ssh/config; disallow interactive prompts and unknown hosts.
         env=os.environ.copy()

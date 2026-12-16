@@ -121,7 +121,13 @@ def preview(data):
         return dict(id=key, commit=commit, rows=rows, files=len(files))
     except PublishError as exc:
         raise HTTPException(400,str(exc)) from exc
-    except (KeyError,ValueError,TypeError,AttributeError,zipfile.BadZipFile,OSError) as exc:
+    except OSError as exc:
+        if getattr(exc,'winerror',None) in (32,33):
+            raise HTTPException(409,'ファイルが使用中です。同期処理などが終わってから再度読み込んでください。') from exc
+        raise HTTPException(500,'ファイルを読み込めません。保存先のアクセス権と空き容量を確認してください。') from exc
+    except zipfile.BadZipFile as exc:
+        raise HTTPException(400,'バックアップZIPを開けません。復元用バックアップを再作成してください。') from exc
+    except (KeyError,ValueError,TypeError,AttributeError) as exc:
         raise HTTPException(400,'記事またはバックアップの形式を確認してください。') from exc
 
 

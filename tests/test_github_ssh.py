@@ -10,7 +10,6 @@ def test_real_git_initial_update_and_new_branch(tmp_path,monkeypatch):
     remote=tmp_path/'remote.git'
     real_run=subprocess.run
     real_run(['git','init','--bare',str(remote)],check=True,capture_output=True)
-    monkeypatch.setattr(ssh,'ROOT',tmp_path)
     monkeypatch.setattr(ssh,'check_private',lambda config:None)
     calls=[]
     def run(args,**kwargs):
@@ -34,7 +33,7 @@ def test_real_git_initial_update_and_new_branch(tmp_path,monkeypatch):
     ssh.upload(cfg|{'branch':'backup'}, {'backup.txt':b'new branch'},{},lambda *args:None)
     assert show('backup:keep.txt')==b'keep'
     assert show('backup:backup.txt')==b'new branch'
-    assert not list((tmp_path/'.runtime').iterdir())
+    assert not (tmp_path/'.runtime').exists()
     assert all('checkout' not in args for args in calls)
 
 
@@ -52,3 +51,25 @@ def test_public_repository_stops_before_git(tmp_path,monkeypatch):
     monkeypatch.setattr(ssh.subprocess,'run',lambda *a,**kw:pytest.fail('Must not send to public repo'))
     with pytest.raises(PublishError,match='公開リポジトリ'):
         ssh.upload({'owner':'o','repo':'r','branch':'main','directory':''},{'private.txt':b'secret'},{},lambda *a:None)
+
+
+@pytest.mark.parametrize('failures',[1,7])
+def test_git_cleanup_lock_keeps_result(monkeypatch, failures, caplog):
+    from app.services import file_operations
+    monkeypatch.setattr(file_operations.time,'sleep',lambda _:None)
+    attempts=[]
+    class LockedDirectory:
+        name='test-directory'
+        def cleanup(self):
+            attempts.append(1)
+            if len(attempts)<=failures:
+                exc=PermissionError('file in use')
+                exc.winerror=32
+                raise exc
+    monkeypatch.setattr(ssh.tempfile,'TemporaryDirectory',lambda **kw:LockedDirectory())
+    def fetch():
+        with ssh.temporary_repository():
+            return b'valid snapshot'
+    assert fetch()==b'valid snapshot'
+    assert len(attempts)==min(failures+1,7)
+    assert ('cleanup failed' in caplog.text)==(failures==7)
