@@ -74,15 +74,41 @@ def read(aid):
         version = hashlib.sha256((md + json.dumps(meta, sort_keys=True)).encode()).hexdigest()
         return dict(markdown=md, metadata=meta, version=version)
 
+TEMPLATE_NAMES = {'journal':'技術日誌','experiment':'実験・計測記録',
+                  'hardware':'ハードウェア開発','software':'ソフトウェア開発'}
+
+
+def article_templates():
+    items = []
+    for personal, folder in ((False, ROOT/'app/article_templates'), (True, DATA/'templates')):
+        for path in sorted(folder.glob('*'), key=lambda p: p.name.casefold()):
+            if path.name.startswith('.') or path.suffix.lower() != '.md':
+                continue
+            try:
+                file = safe(folder, path.name)
+                if not file.is_file():
+                    continue
+                markdown = file.read_text('utf-8-sig')
+            except (HTTPException, OSError, UnicodeError):
+                continue
+            key = 'personal/'+path.name if personal else path.stem
+            label = path.stem+'（個人用）' if personal else TEMPLATE_NAMES.get(key,key)
+            items.append(dict(id=key, label=label, markdown=markdown))
+    return items
+
+
 def create(title='無題の記事', template='journal'):
     with LOCK:
+        md = next((t['markdown'] for t in article_templates() if t['id']==template), None)
+        if md is None:
+            if template != 'journal':
+                raise HTTPException(422,'テンプレートを読み込めません。新規記事を開き直してください。')
+            md = ''
         aid = datetime.now().strftime('%Y%m%d-') + uuid.uuid4().hex[:10]
         path = safe(DATA / 'articles', aid)
         path.mkdir(parents=True)
         (path / 'img').mkdir()
         (path / 'attachments').mkdir()
-        tpl = safe(ROOT / 'app/article_templates', template + '.md')
-        md = tpl.read_text('utf-8') if tpl.exists() else ''
         meta = dict(schema_version=1, id=aid, title=title, emoji='📝', author=settings()['author'],
                     created_at=now(), updated_at=now(), category='', tags=[], status='draft',
                     document_number='AN-' + aid, revision='1.0', pdf_template='technical-report',

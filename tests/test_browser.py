@@ -23,6 +23,10 @@ def test_browser_create_edit_paste_save_export(tmp_path):
     env['AN_JOURNAL_EXPORT']=str(tmp_path/'export')
     url=f'http://127.0.0.1:{port}'
     flags=subprocess.CREATE_NO_WINDOW if sys.platform=='win32' else 0
+    templates=tmp_path/'workspace/templates'
+    templates.mkdir(parents=True)
+    (templates/'起動時.md').write_text('## 初回', encoding='utf-8-sig')
+    (templates/'壊れた.md').write_bytes(bytes([255]))
     log=(tmp_path/'server.log').open('w',encoding='utf-8')
     server=subprocess.Popen([sys.executable,'-m','uvicorn','app.main:app','--host','127.0.0.1','--port',str(port)],cwd=ROOT,env=env,stdout=log,stderr=log,creationflags=flags)
     try:
@@ -46,6 +50,7 @@ def test_browser_create_edit_paste_save_export(tmp_path):
                 page=context.new_page()
                 errors=[]
                 page.on('pageerror',lambda exc:errors.append(str(exc)))
+                assert any(t['label']=='起動時（個人用）' for t in httpx.get(url+'/api/session').json()['templates'])
                 page.goto(url)
                 # Logo selection copies the original and replaces only the AN badge.
                 logo=io.BytesIO()
@@ -91,11 +96,17 @@ def test_browser_create_edit_paste_save_export(tmp_path):
                 page.get_by_role('button',name='設定を保存',exact=True).click()
                 expect(page.locator('#profile-panel')).to_contain_text('開発者プロフィール')
                 expect(page.locator('#profile-panel img')).to_be_visible()
+                (templates/'追記.MD').write_text('## 追加した本文',encoding='utf-8-sig')
                 page.get_by_role('button',name='＋ 新規記事').click()
+                expect(page.locator('#new-template')).to_be_enabled()
+                expect(page.locator('#new-template')).to_have_value('journal')
+                expect(page.locator('#new-template')).not_to_contain_text('壊れた')
+                page.select_option('#new-template',label='追記（個人用）')
                 page.locator('#new-title').fill('Playwright 日本語受入試験')
                 page.get_by_role('button',name='記事を作成',exact=True).click()
                 editor=page.locator('.cm-content')
                 expect(editor).to_be_visible()
+                expect(editor).to_contain_text('追加した本文')
                 editor.fill('## 実験概要\n\n日本語Markdownを保存します。\n\n:::verified\n実測結果のサンプル\n:::\n\n')
                 editor.press('Control+End')
                 image=Image.new('RGB',(180,60),'#2585dc');stream=io.BytesIO();image.save(stream,format='PNG')

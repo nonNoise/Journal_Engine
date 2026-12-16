@@ -61,7 +61,25 @@ async function shareArticle(aid){
 }
 $('article-list').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.open)e.target.click();});
 for(const id of ['search','category-filter','tag-filter','date-filter'])$(id).oninput=()=>filterList().catch(e=>toast(e.message,true));
-action('new-article',async()=>{const templates=await api('/templates');const names={journal:'技術日誌',experiment:'実験・計測記録',hardware:'ハードウェア開発',software:'ソフトウェア開発'};dialog('新しい記事',`<label>タイトル<input id="new-title" value="無題の記事"></label><label>テンプレート<select id="new-template">${templates.map(t=>`<option value="${esc(t.id)}" ${t.id==='journal'?'selected':''}>${esc(names[t.id]||t.id)}</option>`).join('')}</select></label><button class="primary" id="create-confirm">記事を作成</button>`);action('create-confirm',async()=>{const a=await api('/articles',{method:'POST',body:{title:$('new-title').value,template:$('new-template').value}});$('modal').close();await open(a.metadata.id);});});
+let templates=[];
+function templateOptions(items){
+ return items.map(t=>`<option value="${esc(t.id)}" ${t.id==='journal'?'selected':''}>${esc(t.label)}</option>`).join('')||'<option value="journal">白紙</option>';
+}
+action('new-article',async()=>{
+ dialog('新しい記事',`<label>タイトル<input id="new-title" value="無題の記事"></label>
+  <label>テンプレート<select id="new-template" disabled>${templateOptions(templates)}</select></label>
+  <p class="muted">個人用テンプレートは次のフォルダーに UTF-8 の .md ファイルを追加してください。<br><code style="overflow-wrap:anywhere">${esc((appInfo.data||'workspace').replaceAll('\\','/'))}/templates/</code></p>
+  <button class="primary" id="create-confirm" disabled>記事を作成</button>`);
+ const select=$('new-template'),create=$('create-confirm');
+ templates=await api('/templates?options=true');
+ if(!select.isConnected||!$('modal').open)return;
+ select.innerHTML=templateOptions(templates);
+ select.disabled=create.disabled=false;
+ action('create-confirm',async()=>{
+  const a=await api('/articles',{method:'POST',body:{title:$('new-title').value,template:select.value}});
+  $('modal').close();await open(a.metadata.id);
+ });
+});
 async function open(aid){
  if(current)await leave();
  current=await api('/articles/'+aid);session++;dirty=false;change=0;
@@ -174,7 +192,7 @@ action('theme',()=>{document.body.classList.toggle('dark');localStorage.setItem(
 window.addEventListener('beforeunload',e=>{if(dirty){draft();e.preventDefault();e.returnValue='';}});
 window.addEventListener('keydown',e=>{if(current&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();save().catch(e=>toast(e.message,true));}});
 Split(['#source-pane','#preview-pane'],{sizes:[50,50],minSize:230,gutterSize:5});
-(async()=>{const init=await api('/session');token=init.token;config=init.settings;appInfo=init.app_info||{};$('app-version').textContent=appInfo.version?'v'+appInfo.version+' · '+appInfo.build+'\n更新 '+buildDate(appInfo.updated_at):'旧版サーバー';$('app-version').title=appInfo.root||'アプリを更新して再起動してください';applyConfig();document.body.classList.toggle('dark',localStorage.getItem('an-theme')==='dark');await loadList();})().catch(e=>toast(e.message,true));
+(async()=>{const init=await api('/session');token=init.token;templates=init.templates||[];config=init.settings;appInfo=init.app_info||{};$('app-version').textContent=appInfo.version?'v'+appInfo.version+' · '+appInfo.build+'\n更新 '+buildDate(appInfo.updated_at):'旧版サーバー';$('app-version').title=appInfo.root||'アプリを更新して再起動してください';applyConfig();document.body.classList.toggle('dark',localStorage.getItem('an-theme')==='dark');await loadList();})().catch(e=>toast(e.message,true));
 
 action('trash',async()=>{const list=await api('/trash');dialog('ゴミ箱',list.map(x=>'<button data-trash-restore="'+esc(x.name)+'">'+esc(x.title)+' を復元</button>').join('')||'<p>ゴミ箱は空です。</p>');$('modal-body').onclick=e=>{if(!e.target.dataset.trashRestore)return;api('/trash/'+e.target.dataset.trashRestore+'/restore',{method:'POST'}).then(()=>{$('modal').close();$('modal-body').onclick=null;return loadList();}).catch(e=>toast(e.message,true));};});
 

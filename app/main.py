@@ -18,6 +18,8 @@ from app.services.markdown_renderer import render
 @asynccontextmanager
 async def lifespan(app):
     exporter.recover_exports()
+    s.safe(s.DATA,'templates').mkdir(parents=True,exist_ok=True)
+    app.state.template_list = template_options()
     yield
 
 app = FastAPI(title='ArtifactNoise Engineering Journal', docs_url=None, redoc_url=None, lifespan=lifespan)
@@ -70,6 +72,7 @@ def session():
     for path in paths:
         if path.is_file(): digest.update(path.read_bytes())
     return dict(token=TOKEN, settings=settings(), instance=INSTANCE_ID,
+                templates=getattr(app.state,'template_list',[]),
                 app_info=dict(version=version,updated_at=built_at,build=digest.hexdigest()[:8],root=str(ROOT),data=str(DATA)))
 
 @app.get('/api/trash')
@@ -224,9 +227,16 @@ def restore(aid: str,name: str,data: dict=Body(...)):
                 if checked.is_file(): s.atomic(s.safe(s.folder(aid),kind+'/'+item.name),checked.read_bytes())
         return s.save(aid,md,meta,old['version'])
 
+def template_options():
+    return [dict(id=t['id'],label=t['label']) for t in s.article_templates()]
+
+
 @app.get('/api/templates')
-def templates():
-    return [dict(id=p.stem,markdown=p.read_text('utf-8')) for p in (ROOT/'app/article_templates').glob('*.md')]
+def templates(options: bool=False):
+    if not options:
+        return s.article_templates()
+    app.state.template_list = template_options()
+    return app.state.template_list
 
 @app.post('/api/catalog/export/{kind}')
 def export_catalog(kind: str, data: dict=Body(...)):
