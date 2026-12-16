@@ -55,3 +55,37 @@ def listing(aid, kind):
             info['sha256'] = hashlib.sha256(p.read_bytes()).hexdigest()
         result.append(info)
     return result
+
+
+def size_article_image(image, file):
+    """Reserve the image aspect ratio and fit only automatically sized Markdown images."""
+    with Image.open(file) as original:
+        width, height = original.size
+        if original.getexif().get(274) in (5, 6, 7, 8):
+            width, height = height, width
+    requested = image.get('width', '')
+    manual = requested.isdigit() and int(requested) > 0
+    display = int(requested) if manual else width
+    image['width'] = str(display)
+    image['height'] = str(max(1, round(height * display / width)))
+    if not manual and 'md-img' in image.get('class', []):
+        # Keep icons at native size and limit enlargement of low-resolution screenshots.
+        preferred = max(width, min(round(width * 1.25), 480)) if width >= 120 else width
+        image['style'] = f'--image-width:{preferred}px;--image-ratio:{width / height:.8f}'
+        image['class'].append('auto-fit')
+    return width, height
+
+
+def size_preview_images(aid, html):
+    if '<img ' not in html:
+        return html
+    from bs4 import BeautifulSoup
+    soup = BeautifulSoup(html, 'html.parser')
+    root = folder(aid)
+    for image in soup.select('img.md-img[src]'):
+        try:
+            size_article_image(image, safe(root, image['src']))
+        except (OSError, ValueError, Image.DecompressionBombError):
+            # Missing media must not prevent previewing the rest of a draft.
+            continue
+    return str(soup)

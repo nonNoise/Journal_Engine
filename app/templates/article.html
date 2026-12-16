@@ -14,7 +14,7 @@
 <script type="application/ld+json">{{ json_ld|safe }}</script>
 <link rel="stylesheet" href="assets/vendor/font.css"><link rel="stylesheet" href="assets/vendor/zenn.css"><link rel="stylesheet" href="assets/vendor/katex.css"><link rel="stylesheet" href="assets/article.css?v={{ asset_version }}">
 {% if printing %}<link rel="stylesheet" href="assets/print.css?v={{ asset_version }}">{% endif %}
-</head><body class="document {{ meta.pdf_template if printing else '' }} {{ 'cover' if meta.cover and printing else '' }}">
+</head><body {% if printing and meta.landscape %}style="--image-print-height:145mm" {% endif %}class="document {{ meta.pdf_template if printing else '' }} {{ 'cover' if meta.cover and printing else '' }}">
 <header class="brand"><a class="brand-home" href="{{ seo.base_url + '/' if seo.base_url else '../' * (seo.public_path.split('/')|length) + 'index.html' }}" aria-label="TOPページへ戻る">{% if config.logo %}<img src="assets/{{ config.logo }}" alt="" style="max-height:40px;max-width:140px;vertical-align:middle;margin-right:12px">{% endif %}{{ config.company }}{% if config.subtitle %} <span>{{ config.subtitle }}</span>{% endif %}</a>{% include 'publication_status.html' %}</header>
 <div class="document-layout"><main>
 {% if seo.base_url %}<nav aria-label="パンくず"><a href="{{ seo.base_url }}/">{{ seo.company }}</a> / {{ meta.title }}</nav>{% endif %}

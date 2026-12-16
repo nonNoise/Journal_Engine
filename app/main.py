@@ -152,7 +152,9 @@ def open_folder(aid: str):
 @app.post('/api/articles/{aid}/preview')
 def preview(aid: str, data: dict=Body(...)):
     s.folder(aid)
-    return render(data.get('markdown',''))
+    result = render(data.get('markdown',''))
+    result['html'] = media.size_preview_images(aid, result['html'])
+    return result
 
 @app.post('/api/articles/{aid}/images')
 async def upload_image(aid: str, file: UploadFile=File(...)):

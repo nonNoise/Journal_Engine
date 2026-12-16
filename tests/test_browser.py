@@ -127,6 +127,8 @@ def test_browser_create_edit_paste_save_export(tmp_path):
                 page.get_by_role('button',name='✦ AI回答貼付',exact=True).click()
                 expect(editor).to_contain_text(':::ai ChatGPT')
                 expect(page.locator('#preview .classification.ai')).to_contain_text('生成AIによる回答',timeout=15000)
+                expect(page.locator('#preview img.md-img')).to_have_css('width','225px')
+                expect(page.locator('#preview img.md-img')).to_have_css('height','75px')
                 expect(page.frame_locator('#preview .journal-map iframe').locator('p')).to_have_text('Map loaded',timeout=15000)
                 expect(page.frame_locator('#preview iframe.x-preview').locator('#post')).to_have_text('Widget 123456789',timeout=15000)
                 expect(page.locator('#preview iframe.x-preview')).to_have_css('height','165px')
@@ -162,7 +164,10 @@ def test_browser_create_edit_paste_save_export(tmp_path):
                 exported.route('https://example.com/journal/test/',lambda route:route.fulfill(content_type='text/html',body=html))
                 exported.route('https://example.com/journal/test/assets/**',lambda route:route.abort())
                 exported.route('https://platform.twitter.com/widgets.js',lambda route:route.fulfill(content_type='application/javascript',body="document.body.dataset.widget='ok'"))
+                exported.route('https://example.com/journal/test/assets/article.css*',lambda route:route.fulfill(path=str(pdf[0].parent/'assets/article.css')))
+                exported.route('https://example.com/journal/test/img/**',lambda route:route.fulfill(content_type='image/png',body=stream.getvalue()))
                 exported.goto('https://example.com/journal/test/')
+                expect(exported.locator('img.md-img')).to_have_css('width','225px')
                 expect(exported.locator('body')).to_have_attribute('data-widget','ok')
                 expect(exported.frame_locator('.journal-map iframe').locator('p')).to_have_text('Map loaded')
                 exported.close()
@@ -228,3 +233,33 @@ def test_browser_create_edit_paste_save_export(tmp_path):
         server.terminate()
         server.wait(timeout=10)
         log.close()
+
+
+def test_image_fit_in_narrow_columns_and_print(tmp_path,monkeypatch):
+    from app.services import media,storage
+    monkeypatch.setattr(storage,'DATA',tmp_path)
+    folder=tmp_path/'articles/demo/img'
+    folder.mkdir(parents=True)
+    for name,size in [('wide',(1800,900)),('portrait',(400,1600)),('icon',(48,48))]:
+        Image.new('RGB',size).save(folder/(name+'.png'))
+    markup=''.join(f'<img class="md-img" src="img/{name}.png">' for name in ['wide','portrait','icon'])
+    markup+='<img class="md-img" src="img/wide.png" width="160">'
+    html=media.size_preview_images('demo',markup)
+    with sync_playwright() as p:
+        browser=p.chromium.launch()
+        page=browser.new_page(viewport={'width':900,'height':800})
+        fixture=folder.parent/'test.html'
+        fixture.write_text(f'<article class="znc" style="width:500px">{html}</article>',encoding='utf8')
+        page.goto(fixture.as_uri())
+        assert page.locator('img').evaluate_all('(imgs)=>imgs.every(i=>i.naturalWidth>0)')
+        page.add_style_tag(path=str(ROOT/'app/static/css/article.css'))
+        images=page.locator('img')
+        expect(images.nth(0)).to_have_css('width','500px')
+        expect(images.nth(0)).to_have_css('height','250px')
+        expect(images.nth(1)).to_have_css('width','160px')
+        expect(images.nth(1)).to_have_css('height','640px')
+        expect(images.nth(2)).to_have_css('width','48px')
+        expect(images.nth(3)).to_have_css('width','160px')
+        page.emulate_media(media='print')
+        assert abs(images.nth(1).bounding_box()['height']-210*96/25.4)<1
+        browser.close()

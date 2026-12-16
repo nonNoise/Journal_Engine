@@ -3,9 +3,10 @@ import re
 from html import escape
 from urllib.parse import urljoin
 from bs4 import BeautifulSoup
-from PIL import Image
+from PIL import Image, ImageOps
 from fastapi import HTTPException
 from app.services import storage as store
+from app.services.media import size_article_image
 from app.services.seo import metadata_generator as mg, structured_data, ogp_generator, seo_validator
 from app.services.seo.sitemap_generator import snapshots,eligible,server_examples
 from app.services.ai.ai_markdown_exporter import export as markdown_export
@@ -30,9 +31,7 @@ def prepare_body(article,html,manifest,stage=None):
         if info.get('decorative')=='true': image['alt']='';image['role']='presentation'
         file=store.safe(stage or store.folder(meta['id']),src)
         if not file.is_file(): continue
-        with Image.open(file) as original: width,height=original.size
-        display_width=int(image.get('width',width)) if str(image.get('width',width)).isdigit() else width
-        image['width']=str(display_width);image['height']=str(max(1,round(height*display_width/width)))
+        width,height=size_article_image(image,file)
         image['loading']='eager' if src==seo['cover_image'] else 'lazy';image['decoding']='async'
         if src==seo['cover_image']: image['fetchpriority']='high'
         if stage and (info.get('filename') or seo['optimize_images']):
@@ -43,7 +42,7 @@ def prepare_body(article,html,manifest,stage=None):
             if destination!=file:
                 if destination.exists() and generated.get(new)!=src: raise HTTPException(400,'公開画像の名前が重複しています: '+new)
                 if seo['optimize_images'] and not destination.exists():
-                    with Image.open(file) as original: original.save(destination,format='WEBP',lossless=True)
+                    with Image.open(file) as original: ImageOps.exif_transpose(original).save(destination,format='WEBP',lossless=True)
                 elif not destination.exists(): store.atomic(destination,file.read_bytes())
                 generated[new]=src
                 image['src']=new
@@ -56,11 +55,13 @@ def prepare_body(article,html,manifest,stage=None):
                     if dest.exists() and generated.get(variant)!=src: raise HTTPException(400,'最適化画像名が重複しています: '+variant)
                     if not dest.exists():
                         with Image.open(file) as original:
-                            original.thumbnail((size,round(height*size/width)));original.save(dest,format='WEBP',lossless=True)
+                            oriented=ImageOps.exif_transpose(original)
+                            oriented.thumbnail((size,max(1,round(height*size/width))))
+                            oriented.save(dest,format='WEBP',lossless=True)
                     generated[variant]=src;variants.append(variant+' '+str(size)+'w')
                 if variants:
                     image['srcset']=', '.join(variants+[image['src']+' '+str(width)+'w'])
-                    image['sizes']='(max-width: 850px) calc(100vw - 68px), '+str(min(display_width,740))+'px'
+                    image['sizes']='(max-width: 850px) calc(100vw - 68px), '+str(min(int(image['width']),740))+'px'
         caption=info.get('caption') or info.get('english_caption','')
         if caption:
             fig=image.find_parent('figure')

@@ -15,3 +15,18 @@ body.document{font:15px/1.9 'Noto Sans JP',sans-serif;color:#243247;background:#
 
 /* Stable header alignment and a distinct page footer. */
 header.brand{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:32px}.brand .publication-status{justify-self:end;margin-left:auto;display:grid;gap:3px;text-align:right;font-size:11px;font-weight:normal;line-height:1.65;letter-spacing:0;color:#596c80}.publication-status>div{display:block;margin:0}.brand .publication-status .software-version{font-size:10px;color:#6c7c8a}.site-footer,.document footer.site-footer{box-sizing:border-box;width:calc(100% - 48px);max-width:1152px;min-height:168px;margin:72px auto 40px;padding:32px 24px;background:#e2eaf2;border:1px solid #b8cbd9;border-top:4px solid #607f95;border-radius:12px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px}.footer-banner{padding:10px 14px;background:#fff;border:1px solid #cedbe5;border-radius:6px;box-sizing:border-box}.footer-banner img{max-width:min(234px,100%);max-height:60px}.site-footer .footer-license{display:inline-block;min-height:44px;padding:10px 16px;color:#294d69;text-decoration:underline;text-underline-offset:4px;font-size:13px}@media(max-width:650px){header.brand{grid-template-columns:minmax(0,1fr);row-gap:12px}.brand .publication-status{justify-self:end}.site-footer,.document footer.site-footer{width:calc(100% - 24px);margin-top:48px;margin-bottom:24px;padding:24px 16px;min-height:148px}}@media print{.site-footer,.document footer.site-footer,.publication-status{display:none!important}}
+
+/* Use the same layout in the split preview and the exported article. */
+.znc img.md-img.auto-fit {
+  display: block;
+  width: min(100%, var(--image-width), calc(80vh * var(--image-ratio)));
+  height: auto;
+  margin-inline: auto;
+}
+.znc figure:has(img.md-img) { margin-inline: 0; }
+.znc a:has(img.md-img) { max-width: 100%; }
+@media print {
+  .znc img.md-img.auto-fit {
+    width: min(100%, var(--image-width), calc(var(--image-print-height, 210mm) * var(--image-ratio)));
+  }
+}
