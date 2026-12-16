@@ -224,10 +224,10 @@ initSEO({api,esc,dialog,toast,getArticle:()=>current,saveCurrent:save,applyMetad
 action('import-manager',async()=>{
  const cfg=(await api('/publisher/config')).github_source;
  const url=cfg.owner&&cfg.repo?'git@github.com:'+cfg.owner+'/'+cfg.repo+'.git':'';
- dialog('GitHubから記事をインポート',`<label>非公開リポジトリのSSH URL<input id="import-url" value="${esc(url)}" placeholder="git@github.com:OWNER/REPO.git"></label>
+ dialog('GitHubからインポート',`<label>非公開リポジトリのSSH URL<input id="import-url" value="${esc(url)}" placeholder="git@github.com:OWNER/REPO.git"></label>
  <label>ブランチ<input id="import-branch" value="${esc(cfg.branch||'main')}"></label>
- <label>送信時の形式<select id="import-kind"><option value="source">記事データ（source/articles）</option><option value="backup">復元用バックアップ（snapshot.zip）</option></select></label>
- <p>既存のSSH鍵で全記事・画像・添付を読み込みます。下書きも含みます。設定・ロゴ・編集履歴は取り込みません。</p>
+ <label>取り込む内容<select id="import-kind"><option value="source">記事データ（source/articles）</option><option value="backup">記事のみ（復元用ZIP）</option><option value="migration">記事＋サイト設定（復元用ZIP）</option><option value="site">サイト設定のみ（復元用ZIP）</option></select></label>
+ <p>記事には下書き・画像・添付を含みます。ロゴ・プロフィール・バナーなどの移行には、移行元の「一括アップロード」で「復元用バックアップ」を送信してください。編集履歴は取り込みません。</p>
  <p id="import-error" role="alert" class="danger"></p><button id="import-preview" class="primary">GitHubから読み込む</button>`);
  action('import-preview',async()=>{
   const button=$('import-preview'),error=$('import-error');
@@ -239,21 +239,30 @@ action('import-manager',async()=>{
    const count=state=>plan.rows.filter(row=>row.state===state).length;
    const labels={new:'新規',update:'更新',same:'変更なし'};
    dialog('インポート内容の確認',`<p>${esc(body.url)} · ${esc(body.branch)} · ${esc(plan.commit.slice(0,8))}</p>
-    <p>新規 ${count('new')}件 ／ 更新 ${count('update')}件 ／ 変更なし ${count('same')}件</p>
+    <p ${body.kind==="site"?"hidden":""}>新規 ${count('new')}件 ／ 更新 ${count('update')}件 ／ 変更なし ${count('same')}件</p>
     <div class="export-files">${plan.rows.map(row=>esc(labels[row.state]+'　'+row.title)).join('\n')}</div>
+    ${plan.site?`<fieldset><legend>サイト設定（変更 ${plan.site.changes} 項目）</legend>
+    <p>サイト名　${esc(plan.site.company)}<br>プロフィール　${esc(plan.site.profile||'未設定')}</p>
+    <p>ロゴ ${plan.site.logo?'あり':'なし'} ／ 顔画像 ${plan.site.avatar?'あり':'なし'} ／ バナー ${plan.site.banner?'あり':'なし'}</p>
+    <p>見出し・著者・配色・プロフィール・リンク・フッターを含みます。空欄も反映します。公開先URL、解析ID、接続先、PC固有の設定は維持します。</p>
+    <label class="check"><input type="checkbox" id="import-site">このPCのサイト設定を上書きする</label></fieldset>`:''}
     <p>ローカルにだけある記事やファイルは残ります。</p>
     ${count('update')?'<label class="check"><input id="import-overwrite" type="checkbox">更新対象の現在の内容を履歴に残し、GitHubの内容で上書きする</label>':''}
-    <button id="import-apply" class="primary" ${count('new')?'':'disabled'}>記事一覧に反映</button>`);
-   const apply=$('import-apply'),overwrite=$('import-overwrite');
-   if(overwrite){apply.disabled=true;overwrite.onchange=()=>apply.disabled=!overwrite.checked;}
+    <button id="import-apply" class="primary" disabled>${plan.site?'確認した内容を反映':'記事一覧に反映'}</button>`);
+   const apply=$('import-apply'),overwrite=$('import-overwrite'),site=$('import-site');
+   const refresh=()=>{apply.disabled=!!((site&&!site.checked)||(overwrite&&!overwrite.checked)||(!site&&!count('new')&&!overwrite));};
+   if(overwrite)overwrite.onchange=refresh;
+   if(site)site.onchange=refresh;
+   refresh();
    action('import-apply',async()=>{
     apply.disabled=true;apply.textContent='反映中…';
     try{
-     const result=await api('/import/apply',{method:'POST',body:{id:plan.id,confirmed:true,overwrite:!!overwrite?.checked}});
+     const result=await api('/import/apply',{method:'POST',body:{id:plan.id,confirmed:true,confirm_site:!!site?.checked,overwrite:!!overwrite?.checked}});
+     if(plan.site){config=(await api('/session')).settings;applyConfig();}
      for(const id of ['search','category-filter','tag-filter','date-filter'])$(id).value='';
      await loadList();
      if(apply.isConnected)$('modal').close();
-     toast(result.count+'件を反映しました。公開する場合は一括出力してください。');
+     toast((plan.site?'サイト設定を反映しました。':'')+(result.count?result.count+'件の記事を反映しました。':'')+'公開する場合は一括出力してください。');
     }catch(e){if(apply.isConnected)dialog('インポートできませんでした','<p>'+esc(e.message)+'</p>');}
    });
   }catch(e){if(button.isConnected&&$('modal').open){error.textContent=e.message;button.disabled=false;button.textContent='再度読み込む';}}
