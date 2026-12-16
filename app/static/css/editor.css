@@ -13,3 +13,6 @@
 .app-info{padding:14px;background:var(--bg);border:1px solid var(--border);border-radius:8px;margin-bottom:18px}.app-info p{font-size:12px;margin:6px 0;overflow-wrap:anywhere}#app-version{white-space:nowrap}
 
 #app-version{white-space:pre-line;line-height:1.5;font-size:11px}
+#profile-settings{border:1px solid var(--border,#b9cadb);border-radius:8px;margin:16px 0}
+#profile-settings summary{cursor:pointer;font-weight:600;padding:12px 16px}
+#profile-settings .profile-form{padding:4px 16px 16px}
