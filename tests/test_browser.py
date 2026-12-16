@@ -51,6 +51,26 @@ def test_browser_create_edit_paste_save_export(tmp_path):
                 logo=io.BytesIO()
                 Image.new('RGBA',(100,40),(30,130,200,180)).save(logo,format='PNG')
                 page.get_by_role('button',name='設定',exact=True).click()
+                # Release a delayed logo response after a different dialog replaces settings.
+                page.evaluate("""() => {
+                    const original = window.fetch;
+                    window.fetch = (url, ...args) => {
+                        if(url !== '/api/settings/logo') return original(url, ...args);
+                        window.fetch = original;
+                        return new Promise(resolve => window.finishLogo = () =>
+                            resolve(new Response(JSON.stringify({logo:'late.png'}))));
+                    };
+                }""")
+                page.locator('#logo-file').set_input_files({'name':'company-logo.png','mimeType':'image/png','buffer':logo.getvalue()})
+                page.wait_for_function('typeof window.finishLogo === "function"')
+                page.click('#modal-close')
+                page.click('#new-article')
+                expect(page.locator('#new-title')).to_be_visible()
+                page.evaluate('window.finishLogo()')
+                page.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))')
+                assert not errors,errors
+                page.click('#modal-close')
+                page.click('#settings')
                 page.locator('#logo-file').set_input_files({'name':'company-logo.png','mimeType':'image/png','buffer':logo.getvalue()})
                 expect(page.locator('#logo-status')).to_contain_text('コピーしました',timeout=10000)
                 expect(page.locator('#logo-preview img')).to_be_visible()

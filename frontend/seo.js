@@ -31,10 +31,11 @@ export function initSEO({api,esc,dialog,toast,getArticle,saveCurrent,applyMetada
    if(m.status==='published'&&(next.slug!==s.slug||next.canonical!==s.canonical)&&!confirm('公開URLを変更します。旧URLは自動削除されません。再出力後、リダイレクト設定例を確認してサーバーへ適用してください。続けますか？'))return false;
    applyMetadata({seo:next,title:$('seo-article-title').value,author:$('seo-author').value,category:$('seo-category').value,tags:$('seo-tags').value.split(',').map(x=>x.trim()).filter(Boolean)});await saveCurrent();return true;
   }
-  on('seo-verify-generate',async()=>{const result=await api('/seo/verification',{method:'POST',body:{service:$('seo-verify-service').value,token:$('seo-verify-token').value.trim()}});$('seo-verify-result').innerHTML=`<a href="${esc(result.download)}">${esc(result.name)}を保存</a><br>公開サイトの指定場所へ手動配置してください。`;});
+  const output=$('seo-result'),verification=$('seo-verify-result');
+  on('seo-verify-generate',async()=>{const result=await api('/seo/verification',{method:'POST',body:{service:$('seo-verify-service').value,token:$('seo-verify-token').value.trim()}});verification.innerHTML=`<a href="${esc(result.download)}">${esc(result.name)}を保存</a><br>公開サイトの指定場所へ手動配置してください。`;});
   on('seo-save',async()=>{if(await save())toast('SEO設定を保存しました。公開ファイルに反映するには再出力してください。');});
-  on('seo-diagnose',async()=>{if(!await save())return;const result=await api('/articles/'+m.id+'/seo-diagnosis',{method:'POST'});$('seo-result').innerHTML='<h3>SEO診断</h3><ul>'+result.report.checks.map(c=>`<li class="seo-${c.level.toLowerCase()}"><strong>${esc(c.level)}</strong> ${esc(c.message)}</li>`).join('')+'</ul>';$('seo-result').scrollIntoView({block:'nearest'});});
-  on('seo-check-public',async()=>{$('seo-result').textContent='公開URLとリンクを確認しています…';try{const result=await api('/articles/'+m.id+'/publication-check',{method:'POST'});$('seo-result').innerHTML='<p>'+esc(result.indexing)+'</p><ul>'+result.checks.map(c=>`<li>${c.ok?'OK':'Warning'} ${esc(c.name)}: ${esc(c.value)}</li>`).join('')+'</ul>';}catch(e){$('seo-result').textContent=e.message;throw e;}});
+  on('seo-diagnose',async()=>{if(!await save())return;const result=await api('/articles/'+m.id+'/seo-diagnosis',{method:'POST'});output.innerHTML='<h3>SEO診断</h3><ul>'+result.report.checks.map(c=>`<li class="seo-${c.level.toLowerCase()}"><strong>${esc(c.level)}</strong> ${esc(c.message)}</li>`).join('')+'</ul>';if(output.isConnected)output.scrollIntoView({block:'nearest'});});
+  on('seo-check-public',async()=>{output.textContent='公開URLとリンクを確認しています…';try{const result=await api('/articles/'+m.id+'/publication-check',{method:'POST'});output.innerHTML='<p>'+esc(result.indexing)+'</p><ul>'+result.checks.map(c=>`<li>${c.ok?'OK':'Warning'} ${esc(c.name)}: ${esc(c.value)}</li>`).join('')+'</ul>';}catch(e){if(output.isConnected&&$('modal').open){output.textContent=e.message;throw e;}}});
  }
  on('seo-settings',open);
 }

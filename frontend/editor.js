@@ -123,20 +123,39 @@ action('settings',()=>{
  const previewBanner=()=>{const name=$('setting-footer_banner').value;$('footer-banner-preview').innerHTML=name?`<img src="/static/branding/${encodeURIComponent(name)}" alt="バナーのプレビュー" style="max-width:100%;max-height:120px">`:'';};previewBanner();
  action('footer-banner-browse',()=>$('footer-banner-file').click());
  action('footer-banner-clear',()=>{$('setting-footer_banner').value='';previewBanner();});
- $('footer-banner-file').onchange=async()=>{const file=$('footer-banner-file').files[0];if(!file)return;$('settings-save').disabled=true;try{const body=new FormData();body.append('file',file);const result=await api('/settings/logo',{method:'POST',body});$('setting-footer_banner').value=result.logo;previewBanner();toast('バナー画像をコピーしました。「設定を保存」で反映します。');}catch(e){toast(e.message,true);}finally{$('settings-save').disabled=false;$('footer-banner-file').value='';}};
+ const settingsSave=$('settings-save');
+ let pendingImages=0;
+ function bindImage(inputId,fieldId,buttons,preview,statusId,message){
+  const input=$(inputId),field=$(fieldId),controls=buttons.map($),status=statusId?$(statusId):null;
+  input.onchange=async()=>{
+   const file=input.files[0];if(!file)return;
+   pendingImages++;settingsSave.disabled=true;
+   for(const control of controls)control.disabled=true;
+   if(status)status.textContent='画像をコピーしています…';
+   try{
+    const body=new FormData();body.append('file',file);
+    const result=await api('/settings/logo',{method:'POST',body});
+    if(!input.isConnected||!$('modal').open)return;
+    field.value=result.logo;preview();
+    if(status)status.textContent=message;else toast(message);
+   }catch(e){
+    if(input.isConnected&&$('modal').open){
+     if(status)status.textContent=e.message;
+     toast(e.message,true);
+    }
+   }finally{
+    input.value='';pendingImages--;settingsSave.disabled=pendingImages>0;
+    for(const control of controls)control.disabled=false;
+   }
+  };
+ }
+ bindImage('footer-banner-file','setting-footer_banner',['footer-banner-browse','footer-banner-clear'],previewBanner,null,'バナー画像をコピーしました。「設定を保存」で反映します。');
  const previewLogo=()=>{$('logo-preview').innerHTML=$('setting-logo').value?`<img src="/static/branding/${encodeURIComponent($('setting-logo').value)}" alt="選択したロゴ">`:'<span class="brand-icon">AN</span>';};
  previewLogo();
  action('logo-browse',()=>$('logo-file').click());
  action('logo-reset',()=>{$('setting-logo').value='';previewLogo();$('logo-status').textContent='保存するとAN表示に戻ります。';});
- $('logo-file').onchange=async()=>{
-  const file=$('logo-file').files[0];if(!file)return;
-  const saveButton=$('settings-save'),browseButton=$('logo-browse');saveButton.disabled=true;browseButton.disabled=true;$('logo-reset').disabled=true;
-  $('logo-status').textContent='画像をコピーしています…';
-  try{const form=new FormData();form.append('file',file);const result=await api('/settings/logo',{method:'POST',body:form});$('setting-logo').value=result.logo;previewLogo();$('logo-status').textContent='コピーしました。「設定を保存」で反映します。';}
-  catch(e){$('logo-status').textContent=e.message;toast(e.message,true);}
-  finally{saveButton.disabled=false;browseButton.disabled=false;$('logo-reset').disabled=false;$('logo-file').value='';}
- };
- initProfileSettings();
+ bindImage('logo-file','setting-logo',['logo-browse','logo-reset'],previewLogo,'logo-status','コピーしました。「設定を保存」で反映します。');
+ initProfileSettings(bindImage);
  action('settings-save',async()=>{const c={...config,...profileValues()};for(const input of $('modal-body').querySelectorAll('input[id^="setting-"],textarea[id^="setting-"]')){const k=input.id.replace('setting-','');c[k]=input.type==='checkbox'?input.checked:(['port','autosave_seconds','max_upload_mb'].includes(k)?Number(input.value):input.value);}config=await api('/settings',{method:'PUT',body:c});applyConfig();$('modal').close();toast('設定を保存しました。公開先ベースURL・Google Analytics・フッターの変更は、送信ファイルの確認時に送信対象のHTML・PDFへ反映します。その他の変更は再出力してください。');});
 });
 function applyConfig(){
@@ -187,11 +206,11 @@ function renderProfile(){
  panel.innerHTML=`<div class="profile-avatar">${config.profile_avatar?`<img src="/static/branding/${encodeURIComponent(config.profile_avatar)}" alt="${esc(name)}のプロフィール画像">`:`<span>${esc([...name].slice(0,2).join('')||'AN')}</span>`}</div><div class="profile-content"><h2>${esc(name)}</h2>${config.profile_bio?`<p class="profile-bio">${esc(config.profile_bio)}</p>`:''}<nav class="profile-links" aria-label="プロフィールリンク">${links.map(([k,l])=>`<a href="${esc(config[k])}" target="_blank" rel="noopener noreferrer">${l}</a>`).join('')}</nav></div>`;
 
 }
-function initProfileSettings(){
- const fileInput=$('profile-file'),field=$('profile-avatar-value'),status=$('profile-upload-status'),preview=$('profile-avatar-preview'),saveButton=$('settings-save');
+function initProfileSettings(bindImage){
+ const fileInput=$('profile-file'),field=$('profile-avatar-value'),preview=$('profile-avatar-preview');
  const show=()=>{preview.innerHTML=field.value?`<img class="profile-form-preview" src="/static/branding/${encodeURIComponent(field.value)}" alt="プロフィール画像のプレビュー">`:'';};show();
  action('profile-browse',()=>fileInput.click());action('profile-clear',()=>{field.value='';show();});
- fileInput.onchange=async()=>{const file=fileInput.files[0];if(!file)return;saveButton.disabled=true;fileInput.disabled=true;$('profile-browse').disabled=true;$('profile-clear').disabled=true;status.textContent='画像をコピーしています…';try{const form=new FormData();form.append('file',file);const result=await api('/settings/logo',{method:'POST',body:form});if(!field.isConnected)return;field.value=result.logo;show();status.textContent='コピーしました。保存すると反映されます。';}catch(e){status.textContent=e.message;}finally{saveButton.disabled=false;fileInput.disabled=false;if(field.isConnected){$('profile-browse').disabled=false;$('profile-clear').disabled=false;}fileInput.value='';}};
+ bindImage('profile-file','profile-avatar-value',['profile-browse','profile-clear'],show,'profile-upload-status','コピーしました。「設定を保存」で反映します。');
 }
 function profileValues(){
  const values={profile_enabled:$('profile-enabled').checked,profile_avatar:$('profile-avatar-value').value,profile_name:$('profile-name').value,profile_bio:$('profile-bio').value};for(const key of ['github','x','website','rss'])values['profile_'+key]=$('profile-'+key).value.trim();
@@ -211,7 +230,7 @@ action('import-manager',async()=>{
  <p>既存のSSH鍵で全記事・画像・添付を読み込みます。下書きも含みます。設定・ロゴ・編集履歴は取り込みません。</p>
  <p id="import-error" role="alert" class="danger"></p><button id="import-preview" class="primary">GitHubから読み込む</button>`);
  action('import-preview',async()=>{
-  const button=$('import-preview');
+  const button=$('import-preview'),error=$('import-error');
   const body={url:$('import-url').value.trim(),branch:$('import-branch').value.trim(),kind:$('import-kind').value};
   button.disabled=true;button.textContent='読み込み中…';
   try{
@@ -237,6 +256,6 @@ action('import-manager',async()=>{
      toast(result.count+'件を反映しました。公開する場合は一括出力してください。');
     }catch(e){if(apply.isConnected)dialog('インポートできませんでした','<p>'+esc(e.message)+'</p>');}
    });
-  }catch(e){if(button.isConnected){$('import-error').textContent=e.message;button.disabled=false;button.textContent='再度読み込む';}}
+  }catch(e){if(button.isConnected&&$('modal').open){error.textContent=e.message;button.disabled=false;button.textContent='再度読み込む';}}
  });
 });
