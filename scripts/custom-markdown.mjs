@@ -5,6 +5,41 @@ const labels = {ai:'✦ 生成AIによる回答',verified:'✓ 実測・検証�
 const statuses = ['未検証','一部検証済み','検証済み','誤り確認済み'];
 export const escape = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+// Reconstruct an official post from text and a validated permalink only.
+function xPost(lines, first) {
+  if(!/^ {0,3}<blockquote\b[^>]*\btwitter-tweet\b/i.test(lines[first])) return;
+  let last=first;
+  while(last<lines.length && last-first<100 && !/<\/blockquote>/i.test(lines[last])) {
+    if(/^ {0,3}(```|~~~|:::)/.test(lines[last+1]||'')) return;
+    last++;
+  }
+  if(!/<\/blockquote>/i.test(lines[last]||'')) return;
+  const source=lines.slice(first,last+1).join('\n');
+  const end=source.search(/<\/blockquote>/i)+'</blockquote>'.length;
+  const $=load(source.slice(0,end),null,false);
+  const quote=$('blockquote.twitter-tweet').first();
+  quote.find('script,style,iframe,object').remove();
+  const link=quote.find('a[href]').last();
+  const match=(link.attr('href')||'').match(/^https:\/\/(?:www\.)?(?:twitter|x)\.com\/([a-z\d_]{1,15}|i\/web)\/status\/(\d{1,20})\/?(?:[?#].*)?$/i);
+  if(!match) return;
+  const [,user,id]=match;
+  const href='https://twitter.com/'+user+'/status/'+id;
+  const theme=quote.attr('data-theme')==='dark'?'dark':'light';
+  const conversation=quote.attr('data-conversation')==='none'?'none':'all';
+  const date=link.text().trim();
+  link.remove();
+  quote.find('br').replaceWith('\n');
+  quote.find('p').after('\n');
+  const text=escape(quote.text().trim()).replaceAll('\n','<br>');
+  let tail=source.slice(end);
+  if(!tail.trim() && /^\s*<script\b/i.test(lines[last+1]||'')) tail=lines[++last];
+  if(/^\s*<script\b/i.test(tail)) {
+    while(!/<\/script>/i.test(tail) && last+1<lines.length && /^\s*(?:src=|charset=|<\/script>)/i.test(lines[last+1])) tail+='\n'+lines[++last];
+    tail=tail.replace(/^\s*<script\b[\s\S]*?<\/script>/i,'');
+  }
+  return {last,tail,html:`<blockquote class="twitter-tweet" data-dnt="true" data-theme="${theme}" data-conversation="${conversation}"><p>${text}</p><a href="${href}">${escape(date||'Xで投稿を見る')}</a></blockquote>`};
+}
+
 // Fence-aware extraction keeps code literal. Longer colon delimiters wrap nested blocks.
 async function convert(source, options, depth=0) {
   if(depth>30) throw new Error('コンテナの入れ子が深すぎます');
@@ -22,6 +57,13 @@ async function convert(source, options, depth=0) {
         const html=await markdownToHtml(fence[1]+lang+'\n'+content.join('\n')+'\n'+fence[1]);
         add(`<section class="classification ai"><div class="classification-label">${labels.ai} · 未検証</div>${html}</section>`);
       } else chunks.push(...block);
+      continue;
+    }
+    const post=xPost(lines,i);
+    if(post){
+      add(post.html);
+      if(post.tail.trim()) chunks.push(post.tail);
+      i=post.last;
       continue;
     }
     const start=lines[i].match(/^(:{3,})(ai|verified|hypothesis|todo|failure|reference)(?:\s+(.*))?$/);
@@ -58,5 +100,5 @@ export async function render(markdown, options={}) {
   $('p').each((_,el)=>{const p=$(el);if(p.children('img').length===1&&p.children('em').length===1){const image=p.children('img').first(),caption=p.children('em').first();p.replaceWith('<figure>'+$.html(image)+'<figcaption>'+caption.html()+'</figcaption></figure>');}});
   const toc=[];
   $('h1,h2,h3,h4,h5,h6').each((i,el)=>{const id='section-'+(i+1);$(el).attr('id',id);toc.push({id,text:$(el).text(),level:Number(el.tagName[1])});});
-  return {html:$.html(),toc};
+  return {html:$.html(),toc,hasXPosts:$('blockquote.twitter-tweet').length>0};
 }

@@ -50,7 +50,7 @@ async def local_only(request: Request, call_next):
     if request.url.path=='/' or request.url.path.startswith(('/api/','/static/')): response.headers['Cache-Control']='no-store'
     response.headers['X-Content-Type-Options']='nosniff'
     response.headers['Referrer-Policy']='no-referrer'
-    response.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+    response.headers['Content-Security-Policy']="default-src 'self'; frame-src 'self' https://platform.twitter.com; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
     return response
 
 @app.exception_handler(RuntimeError)

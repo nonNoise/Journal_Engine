@@ -20,3 +20,18 @@ test('Zenn messages, disclosure, footnotes and filename code',async()=>{
  const result=await render(':::message alert\n注意\n:::\n\n:::details 詳細\n中身\n:::\n\n```python:test.py\nprint(1)\n```\n\n本文[^1]\n\n[^1]: 脚注');
  assert.match(result.html,/details/);assert.match(result.html,/test.py/);assert.match(result.html,/脚注/);
 });
+
+test('official X embeds retain only safe text and validated permalinks',async()=>{
+ const post='<blockquote class="twitter-tweet" onclick="bad()"><p>実測<br>結果 &amp; 考察</p>— Test <a href="https://x.com/Test/status/1234567890123456789?ref_src=twsrc">日付</a></blockquote>';
+ for(const publish of [true,false]){
+  const result=await render(post+'\n<script async src="https://example.org/bad.js"></script>\n\n次の本文\n\n'+post.replace('x.com','twitter.com'),{publish});
+  assert.equal(result.hasXPosts,true);
+  assert.equal(result.html.match(/class="twitter-tweet"/g).length,2);
+  assert.ok(result.html.includes('https://twitter.com/Test/status/1234567890123456789"'));
+  assert.match(result.html,/実測<br>結果 &amp; 考察/);
+  assert.match(result.html,/次の本文/);
+  assert.doesNotMatch(result.html,/<script|onclick|ref_src|bad.js/);
+ }
+ assert.equal((await render('```html\n'+post+'\n```')).hasXPosts,false);
+ assert.equal((await render(post.replace('x.com','x.com.example.org'))).hasXPosts,false);
+});

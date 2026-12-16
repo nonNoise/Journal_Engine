@@ -42,6 +42,11 @@ def test_browser_create_edit_paste_save_export(tmp_path):
                 context=browser.new_context(viewport={'width':1440,'height':1000},permissions=['clipboard-read','clipboard-write'])
                 blocked=[]
                 def network(route):
+                    if route.request.url.startswith('https://platform.twitter.com/embed/Tweet.html?id=123456789&'):
+                        return route.fulfill(content_type='text/html',body="""
+                            <div id="post">Widget 123456789</div><script>
+                            parent.postMessage({'twttr.embed':{method:'twttr.private.resize',params:[{height:165}]}},'*');
+                            </script>""")
                     if not route.request.url.startswith(url+'/'):
                         blocked.append(route.request.url)
                         route.abort()
@@ -107,7 +112,8 @@ def test_browser_create_edit_paste_save_export(tmp_path):
                 editor=page.locator('.cm-content')
                 expect(editor).to_be_visible()
                 expect(editor).to_contain_text('追加した本文')
-                editor.fill('## 実験概要\n\n日本語Markdownを保存します。\n\n:::verified\n実測結果のサンプル\n:::\n\n')
+                post='<blockquote class="twitter-tweet"><p>テスト投稿</p>— Demo <a href="https://x.com/demo/status/123456789">Date</a></blockquote> <script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>'
+                editor.fill(post+'\n\n## 実験概要\n\n日本語Markdownを保存します。\n\n:::verified\n実測結果のサンプル\n:::\n\n')
                 editor.press('Control+End')
                 image=Image.new('RGB',(180,60),'#2585dc');stream=io.BytesIO();image.save(stream,format='PNG')
                 b64=base64.b64encode(stream.getvalue()).decode()
@@ -118,6 +124,9 @@ def test_browser_create_edit_paste_save_export(tmp_path):
                 page.get_by_role('button',name='✦ AI回答貼付',exact=True).click()
                 expect(editor).to_contain_text(':::ai ChatGPT')
                 expect(page.locator('#preview .classification.ai')).to_contain_text('生成AIによる回答',timeout=15000)
+                expect(page.frame_locator('#preview iframe.x-preview').locator('#post')).to_have_text('Widget 123456789',timeout=15000)
+                expect(page.locator('#preview iframe.x-preview')).to_have_css('height','165px')
+                expect(page.locator('#preview blockquote.twitter-tweet')).to_be_hidden()
                 editor.press('Control+s')
                 expect(page.locator('#save-state')).to_have_text('保存済み',timeout=10000)
                 page.locator('#status').select_option('published')
@@ -142,6 +151,9 @@ def test_browser_create_edit_paste_save_export(tmp_path):
                 assert not blocked,blocked
                 pdf=list((tmp_path/'export').glob('*/article.pdf'))
                 assert len(pdf)==1 and pdf[0].stat().st_size>1000
+                html=(pdf[0].parent/'index.html').read_text('utf-8')
+                assert html.count('https://platform.twitter.com/widgets.js')==1
+                assert 'https://twitter.com/demo/status/123456789' in html and 'テスト投稿' in html
                 article=next((tmp_path/'workspace/articles').glob('*/article.md'))
                 source=article.read_text('utf-8')
                 assert '日本語Markdown' in source and 'img/' in source and ':::ai' in source

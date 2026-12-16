@@ -185,7 +185,7 @@ def export(aid, kind, version):
             from app.services.seo.static_renderer import render as render_static
             rendered['html']=render_static(rendered['html'],stage)
             publication=build(article,rendered['html'],manifest,stage,kind,settings(),EXPORT)
-            common = dict(**generation_stamp(meta['updated_at']),meta=meta, config=settings(), body=publication['body'], seo=publication['seo'],json_ld=publication['json_ld'], toc=rendered['toc'],
+            common = dict(**generation_stamp(meta['updated_at']),meta=meta, config=settings(), body=publication['body'], seo=publication['seo'],json_ld=publication['json_ld'], toc=rendered['toc'], has_x_posts=rendered.get('hasXPosts',False),
                           has_pdf=kind in ('pdf','all'))
             (stage/'assets/vendor/article.js').unlink(missing_ok=True)
             (stage/'assets/vendor/article.js.LEGAL.txt').unlink(missing_ok=True)

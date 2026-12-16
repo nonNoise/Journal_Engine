@@ -91,6 +91,33 @@ async function open(aid){
  editor=new EditorView({state:EditorState.create({doc:current.markdown,extensions:[basicSetup,markdown(),bookmarks,keymap.of(commands),EditorView.lineWrapping,EditorView.updateListener.of(update=>{if(update.docChanged)changed();}),EditorView.domEventHandlers({paste(event){const files=[...event.clipboardData.items].filter(i=>i.kind==='file').map(i=>i.getAsFile()).filter(Boolean);if(files.length){event.preventDefault();upload(files).catch(e=>toast(e.message,true));return true;}return false;},drop(event,view){if(event.dataTransfer.files.length){event.preventDefault();const pos=view.posAtCoords({x:event.clientX,y:event.clientY});if(pos!==null)view.dispatch({selection:{anchor:pos}});upload([...event.dataTransfer.files]).catch(e=>toast(e.message,true));return true;}return false;}})]}),parent:$('editor')});
  syncScroll();await preview();editor.focus();
 }
+// Keep external widgets away from the editor's DOM and local session.
+function previewPosts(root){
+ for(const quote of root.querySelectorAll('blockquote.twitter-tweet')){
+  const id=quote.querySelector('a')?.href.match(/\/status\/(\d{1,20})$/)?.[1];
+  if(!id)continue;
+  const frame=document.createElement('iframe');
+  frame.className='x-preview';
+  frame.title='Xのポスト';
+  frame.referrerPolicy='no-referrer';
+  const params=new URLSearchParams({id,lang:'ja',dnt:'true',theme:quote.dataset.theme,conversation:quote.dataset.conversation});
+  frame.src='https://platform.twitter.com/embed/Tweet.html?'+params;
+  frame.style.cssText='display:block;width:100%;max-width:550px;height:0;margin:auto;border:0';
+  quote.before(frame);
+ }
+}
+window.addEventListener('message',event=>{
+ if(event.origin!=='https://platform.twitter.com')return;
+ const message=event.data?.['twttr.embed'];
+ if(message?.method!=='twttr.private.resize')return;
+ const height=message.params?.[0]?.height;
+ if(!Number.isInteger(height)||height<1||height>6000)return;
+ for(const frame of document.querySelectorAll('#preview iframe.x-preview')){
+  if(frame.contentWindow!==event.source)continue;
+  frame.style.height=height+'px';
+  frame.nextElementSibling.hidden=true;
+ }
+});
 async function preview(){
  if(!current||!editor)return;
  if(previewRunning){previewAgain=true;return;}
@@ -102,6 +129,7 @@ async function preview(){
   for(const img of $('preview').querySelectorAll('img')) img.src='/api/articles/'+aid+'/assets/'+img.getAttribute('src');
   for(const a of $('preview').querySelectorAll('a')){const href=a.getAttribute('href')||'';if(href.startsWith('attachments/'))a.href='/api/articles/'+aid+'/assets/'+href;else if(href.startsWith('http')){a.target='_blank';a.rel='noopener noreferrer';}}
   $('preview-toc').innerHTML=result.toc.map(t=>`<a href="#${t.id}">${esc(t.text)}</a>`).join('');
+  if(result.hasXPosts)previewPosts($('preview'));
   await window.renderArticle($('preview'));$('preview-status').textContent='最新';
  }catch(e){$('preview-status').textContent='プレビューエラー';toast(e.message,true);}finally{previewRunning=false;if(previewAgain){previewAgain=false;setTimeout(preview,0);}}
 }
