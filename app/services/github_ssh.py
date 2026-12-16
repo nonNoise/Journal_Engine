@@ -1,4 +1,5 @@
 """GitHub push over existing OpenSSH credentials, without checkout or hooks."""
+from contextlib import contextmanager
 import os
 import re
 import shutil
@@ -26,13 +27,13 @@ def check_private(config):
         raise PublishError('GitHubの公開範囲を確認できません（API制限・リポジトリ名変更など）。時間をおいて再実行してください。')
 
 
-def upload(config, files, credentials, progress):
+@contextmanager
+def repository(config):
     git=shutil.which('git')
     if not git or not shutil.which('ssh'):raise PublishError('GitとOpenSSHをインストールし、アプリを再起動してください。')
     for key in ('owner','repo'):
         if not re.fullmatch(r'[A-Za-z0-9_.-]+',config[key]) or config[key] in ('.','..'):
             raise PublishError('GitHubリポジトリ名が不正です。')
-    if not files:raise PublishError('送信対象がありません。')
     check_private(config)
     runtime=ROOT/'.runtime';runtime.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='github-ssh-',dir=runtime) as temporary:
@@ -54,7 +55,7 @@ def upload(config, files, credentials, progress):
             except (OSError,subprocess.TimeoutExpired) as exc:
                 raise PublishError('Git処理が失敗またはタイムアウトしました。SSH Agent・通信状態を確認してください。') from exc
             if result.returncode:
-                raise PublishError('Git SSH送信に失敗しました。SSH鍵・Agent・known_hosts・リポジトリの書き込み権限を確認してください。更新競合やブランチ保護の場合も停止します。再確認して再実行してください。')
+                raise PublishError('Git SSH操作に失敗しました。SSH鍵・Agent・known_hosts・リポジトリの権限とブランチ名を確認してください。')
             return result.stdout
         branch=config['branch']
         run('check-ref-format','refs/heads/'+branch)
@@ -62,6 +63,13 @@ def upload(config, files, credentials, progress):
         work=work/'repository.git'
         remote=f"git@github.com:{config['owner']}/{config['repo']}.git"
         run('remote','add','origin',remote)
+        yield run, work
+
+
+def upload(config, files, credentials, progress):
+    if not files:raise PublishError('送信対象がありません。')
+    branch=config['branch']
+    with repository(config) as (run, work):
         refs=run('ls-remote','--symref','origin','HEAD','refs/heads/'+branch).decode('utf-8')
         heads={};default=None
         for line in refs.splitlines():

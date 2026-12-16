@@ -95,7 +95,7 @@ def make_snapshot(root=ROOT, data=DATA, values=None, connection=None):
     return result, len(files)
 
 
-def inspect_snapshot(content, root=ROOT, data=DATA):
+def unpack_snapshot(content, root, data):
     if len(content) > MAX_ZIP:
         raise PublishError('Snapshot exceeds 95 MB.')
     files = {}
@@ -122,6 +122,11 @@ def inspect_snapshot(content, root=ROOT, data=DATA):
             if hashlib.sha256(payload).hexdigest() != digest:
                 raise PublishError('Snapshot checksum mismatch: ' + name)
             files[name] = payload
+    return files
+
+
+def inspect_snapshot(content, root=ROOT, data=DATA):
+    files = unpack_snapshot(content, root, data)
     # Check all conflicts before writing anything. Fresh installs and exact retries are allowed.
     targets = {}
     for name in files:

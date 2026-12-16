@@ -198,3 +198,42 @@ action('profile-settings',editProfile);
 
 initPublisher({api,esc,dialog,toast,saveCurrent:save});
 initSEO({api,esc,dialog,toast,getArticle:()=>current,saveCurrent:save,applyMetadata:values=>{current.metadata={...current.metadata,...values};for(const key of ['title','category'])$(key).value=current.metadata[key];$('tags').value=current.metadata.tags.join(', ');changed();}});
+
+action('import-manager',async()=>{
+ const cfg=(await api('/publisher/config')).github_source;
+ const url=cfg.owner&&cfg.repo?'git@github.com:'+cfg.owner+'/'+cfg.repo+'.git':'';
+ dialog('GitHubから記事をインポート',`<label>非公開リポジトリのSSH URL<input id="import-url" value="${esc(url)}" placeholder="git@github.com:OWNER/REPO.git"></label>
+ <label>ブランチ<input id="import-branch" value="${esc(cfg.branch||'main')}"></label>
+ <label>送信時の形式<select id="import-kind"><option value="source">記事データ（source/articles）</option><option value="backup">復元用バックアップ（snapshot.zip）</option></select></label>
+ <p>既存のSSH鍵で全記事・画像・添付を読み込みます。下書きも含みます。設定・ロゴ・編集履歴は取り込みません。</p>
+ <p id="import-error" role="alert" class="danger"></p><button id="import-preview" class="primary">GitHubから読み込む</button>`);
+ action('import-preview',async()=>{
+  const button=$('import-preview');
+  const body={url:$('import-url').value.trim(),branch:$('import-branch').value.trim(),kind:$('import-kind').value};
+  button.disabled=true;button.textContent='読み込み中…';
+  try{
+   const plan=await api('/import/preview',{method:'POST',body});
+   if(!button.isConnected||!$('modal').open)return;
+   const count=state=>plan.rows.filter(row=>row.state===state).length;
+   const labels={new:'新規',update:'更新',same:'変更なし'};
+   dialog('インポート内容の確認',`<p>${esc(body.url)} · ${esc(body.branch)} · ${esc(plan.commit.slice(0,8))}</p>
+    <p>新規 ${count('new')}件 ／ 更新 ${count('update')}件 ／ 変更なし ${count('same')}件</p>
+    <div class="export-files">${plan.rows.map(row=>esc(labels[row.state]+'　'+row.title)).join('\n')}</div>
+    <p>ローカルにだけある記事やファイルは残ります。</p>
+    ${count('update')?'<label class="check"><input id="import-overwrite" type="checkbox">更新対象の現在の内容を履歴に残し、GitHubの内容で上書きする</label>':''}
+    <button id="import-apply" class="primary" ${count('new')?'':'disabled'}>記事一覧に反映</button>`);
+   const apply=$('import-apply'),overwrite=$('import-overwrite');
+   if(overwrite){apply.disabled=true;overwrite.onchange=()=>apply.disabled=!overwrite.checked;}
+   action('import-apply',async()=>{
+    apply.disabled=true;apply.textContent='反映中…';
+    try{
+     const result=await api('/import/apply',{method:'POST',body:{id:plan.id,confirmed:true,overwrite:!!overwrite?.checked}});
+     for(const id of ['search','category-filter','tag-filter','date-filter'])$(id).value='';
+     await loadList();
+     if(apply.isConnected)$('modal').close();
+     toast(result.count+'件を反映しました。公開する場合は一括出力してください。');
+    }catch(e){if(apply.isConnected)dialog('インポートできませんでした','<p>'+esc(e.message)+'</p>');}
+   });
+  }catch(e){if(button.isConnected){$('import-error').textContent=e.message;button.disabled=false;button.textContent='再度読み込む';}}
+ });
+});

@@ -240,6 +240,18 @@ def export_catalog(kind: str, data: dict=Body(...)):
         logging.getLogger(__name__).exception('Catalog export failed')
         raise HTTPException(500,'記事一覧の出力に失敗しました。少し待って再実行してください。詳細は .runtime/server.log を確認してください。') from exc
 
+@app.post('/api/import/preview')
+def import_preview(data: dict=Body(...)):
+    from app.services.article_import import preview
+    return preview(data)
+
+
+@app.post('/api/import/apply')
+def import_apply(data: dict=Body(...)):
+    from app.services.article_import import apply
+    return apply(data)
+
+
 @app.post('/api/site/export')
 def export_site():
     from app.services.batch_exporter import export_all
