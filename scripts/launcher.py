@@ -2,6 +2,7 @@
 import json
 import os
 import secrets
+import socket
 import subprocess
 import sys
 import time
@@ -40,15 +41,40 @@ def main():
         except Exception as exc:
             raise SystemExit('Could not stop the recorded Journal server: '+str(exc))
         return
+    version=json.loads((ROOT/'package.json').read_text('utf-8'))['version']
+    print(f'Journal Engine v{version}  {ROOT}',flush=True)
     port=settings()['port']
     url=f'http://127.0.0.1:{port}'
     if STATE.exists():
         try:
             state=json.loads(STATE.read_text('utf-8'))
-            if get(state['url']+'/api/session').get('instance')==state.get('instance'):
+            session=get(state['url']+'/api/session')
+            if session.get('instance')==state.get('instance') and session.get('app_info',{}).get('root')==str(ROOT):
+                if state.get('version')!=version:
+                    raise SystemExit('Save your work, then run python journal.py stop and python journal.py to apply this update.')
+                print('Running: '+state['url'])
                 if open_browser: webbrowser.open(state['url'])
                 return
         except Exception: pass
+    try:
+        other=get(url+'/api/session').get('app_info',{}).get('root')
+    except (OSError,ValueError,AttributeError):
+        other=None
+    if other:
+        if Path(other)==ROOT:
+            raise SystemExit(f'{url} already serves this folder. Check the existing server before restarting.')
+        print(f'{url} is running Journal from {other}. Looking for a free local port.')
+        for candidate in range(port+1,min(port+21,65536)):
+            with socket.socket() as probe:
+                try:
+                    probe.bind(('127.0.0.1',candidate))
+                except OSError:
+                    continue
+            port=candidate
+            url=f'http://127.0.0.1:{port}'
+            break
+        else:
+            raise SystemExit('No free local port found. Change the configured port.')
     STATE.parent.mkdir(exist_ok=True)
     secret=secrets.token_urlsafe(32)
     instance=secrets.token_hex(16)
@@ -67,7 +93,7 @@ def main():
             # Confirm this child is still running before recording ownership.
             time.sleep(.2)
             if child.poll() is not None: raise SystemExit('Server startup failed: port in use.')
-            STATE.write_text(json.dumps(dict(pid=child.pid,url=url,secret=secret,instance=instance)),encoding='utf-8')
+            STATE.write_text(json.dumps(dict(pid=child.pid,url=url,secret=secret,instance=instance,version=version)),encoding='utf-8')
             if open_browser: webbrowser.open(url)
             print('Started '+url)
             return

@@ -15,7 +15,8 @@ def test_start_uses_managed_python_without_shell(tmp_path,monkeypatch):
     calls=[]
     monkeypatch.setattr(cli.subprocess,'run',lambda args,**kw:calls.append((args,kw)))
     assert cli.main(['start','--no-browser'])==0
-    args,kw=calls[0]
+    assert calls[0][0]==['node',str(tmp_path/'scripts/build.mjs'),'--if-needed']
+    args,kw=calls[1]
     assert args==[str(python),str(tmp_path/'scripts/launcher.py'),'--no-browser']
     assert kw['cwd']==tmp_path and kw['check'] and not kw.get('shell')
 
@@ -51,3 +52,27 @@ def test_backup_command_uses_managed_python_and_passes_repository(tmp_path,monke
     monkeypatch.setattr(cli,'run',lambda args,**kw:calls.append(args))
     assert cli.main(['backup','--repo','owner/private','--branch','backup'])==0
     assert calls==[[python,tmp_path/'scripts/personal_backup.py','backup','--repo','owner/private','--branch','backup']]
+
+def test_other_checkout_uses_free_port(tmp_path, monkeypatch):
+    import json
+    from scripts import launcher
+    state=tmp_path/'.runtime/server.json'
+    (tmp_path/'package.json').write_text('{"version":"test"}')
+    monkeypatch.setattr(launcher,'ROOT',tmp_path)
+    monkeypatch.setattr(launcher,'STATE',state)
+    monkeypatch.setattr(launcher,'settings',lambda:dict(port=8765))
+    monkeypatch.setattr(launcher.sys,'argv',['launcher.py','--no-browser'])
+    monkeypatch.setattr(launcher.time,'sleep',lambda _:None)
+    monkeypatch.setattr(launcher.secrets,'token_hex',lambda _: 'new')
+    def session(url):
+        if ':8765/' in url:
+            return dict(instance='old',app_info=dict(root=str(tmp_path/'other')))
+        return dict(instance='new')
+    monkeypatch.setattr(launcher,'get',session)
+    def start(args,**kwargs):
+        assert int(args[-1])>8765
+        return SimpleNamespace(pid=1,poll=lambda:None)
+    monkeypatch.setattr(launcher.subprocess,'Popen',start)
+    launcher.main()
+    current=json.loads(state.read_text())
+    assert current['version']=='test' and current['url']!='http://127.0.0.1:8765'

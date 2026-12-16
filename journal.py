@@ -73,7 +73,10 @@ def status():
         if current.get('instance')!=state.get('instance'): raise RuntimeError('Instance mismatch')
     except (OSError,ValueError,KeyError,RuntimeError):
         print('No matching Journal server is running.');return 1
-    print('Running: '+state['url']);return 0
+    print('Running: '+state['url'])
+    print('Folder: '+str(ROOT))
+    print('Started version: '+state.get('version','unknown'))
+    return 0
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description='ArtifactNoise Engineering Journal - Python launcher')
@@ -105,8 +108,8 @@ def main(argv=None):
         elif args.command=='stop':
             run([sys.executable,ROOT/'scripts/launcher.py','stop'])
         else:
-            require_environment();node_tools()
-            if not (ROOT/'app/static/vendor/editor.js').is_file(): raise RuntimeError('Frontend is missing. Run: python journal.py setup')
+            require_environment();node,_=node_tools()
+            run([node,ROOT/'scripts/build.mjs','--if-needed'])
             run([PYTHON,ROOT/'scripts/launcher.py',*(['--no-browser'] if args.no_browser else [])])
     except (RuntimeError,OSError,subprocess.CalledProcessError) as exc:
         print('Error: '+str(exc),file=sys.stderr)

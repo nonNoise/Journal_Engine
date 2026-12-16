@@ -29,6 +29,20 @@ Macでは `python3.13`、Ubuntuでは `python3` を使用してください。Li
 
 初回セットアップでは依存ライブラリとPDF生成用Chromiumをダウンロードします。完了後、起動するとブラウザーで [http://127.0.0.1:8765](http://127.0.0.1:8765) が開きます。
 
+別フォルダーの Journal が同じポートを使っている場合は、次の空きポートで起動します。設定値は変わりません。起動時の表示または `python journal.py status` でフォルダーと実際のURLを確認できます。
+
+### GitHub からの更新
+
+記事を保存し、更新したいフォルダーで次の順に実行してください。
+
+```powershell
+python journal.py stop
+git pull --ff-only
+python journal.py
+```
+
+起動時に画面のソースと生成済みの JavaScript を照合し、変更があれば再ビルドします。依存ライブラリが変わった場合は起動前に `python journal.py setup` を実行してください。新規クローンには個人の記事や設定は含まれません。
+
 終了するには:
 
 ```powershell
