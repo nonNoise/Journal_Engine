@@ -40,6 +40,39 @@ function xPost(lines, first) {
   return {last,tail,html:`<blockquote class="twitter-tweet" data-dnt="true" data-theme="${theme}" data-conversation="${conversation}"><p>${text}</p><a href="${href}">${escape(date||'Xで投稿を見る')}</a></blockquote>`};
 }
 
+// Only the Maps URL and height survive. Never copy iframe HTML from the source.
+function mapBlock(lines,first){
+  if(!/^ {0,3}<iframe\b/i.test(lines[first]))return;
+  let last=first;
+  while(last<lines.length && last-first<24 && !/<\/iframe\s*>/i.test(lines[last])){
+    if(/^ {0,3}(```|~~~|:::)/.test(lines[last+1]||''))return;
+    last++;
+  }
+  const end=lines[last]?.match(/<\/iframe\s*>/i);
+  if(!end)return;
+  const input=load(lines.slice(first,last+1).join('\n'),null,false)('iframe').first();
+  const src=input.attr('src')||'';
+  let url;
+  try{url=new URL(src);}catch{return;}
+  if(!['https://www.google.com','https://maps.google.com','https://www.google.co.jp','https://maps.google.co.jp'].includes(url.origin)
+     ||url.username||url.password)return;
+  const path=url.pathname, query=url.searchParams;
+  const shared=/^\/maps\/embed\/?$/.test(path)&&query.get('pb');
+  const api=/^\/maps\/embed\/v1\/(place|view|directions|streetview|search)$/.test(path);
+  const legacy=/^\/maps\/?$/.test(path)&&query.get('output')==='embed';
+  const custom=path==='/maps/d/embed'&&query.get('mid');
+  if(!(shared||api||legacy||custom))return;
+  const height=Math.max(200,Math.min(1000,parseInt(input.attr('height'),10)||450));
+  const coords=query.get('pb')?.match(/!2d(-?[\d.]+)!3d(-?[\d.]+)/);
+  const place=query.get('q')||query.get('center')||query.get('location')||query.get('destination')||
+              (coords&&coords[2]+','+coords[1]);
+  const link=custom?'https://www.google.com/maps/d/viewer?mid='+encodeURIComponent(query.get('mid')):
+    place?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(place):'';
+  const caption=link?`<a href="${escape(link)}" target="_blank" rel="noopener noreferrer">Google マップで開く</a>`:'Google マップ（地図はHTML版で表示）';
+  return {last,tail:lines[last].slice(end.index+end[0].length),
+    map:`<div class="journal-map"><iframe src="${escape(url.href)}" width="100%" height="${height}" title="Google マップ" style="border:0;display:block" loading="lazy" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>${caption}</div>`};
+}
+
 // Fence-aware extraction keeps code literal. Longer colon delimiters wrap nested blocks.
 async function convert(source, options, depth=0) {
   if(depth>30) throw new Error('コンテナの入れ子が深すぎます');
@@ -59,9 +92,13 @@ async function convert(source, options, depth=0) {
       } else chunks.push(...block);
       continue;
     }
-    const post=xPost(lines,i);
+    const post=mapBlock(lines,i)||xPost(lines,i);
     if(post){
-      add(post.html);
+      if(post.map){
+        const key='ANMAP'+randomUUID().replaceAll('-','');
+        options.maps.set(key,post.map);
+        add('<div data-map-key="'+key+'"></div>');
+      }else add(post.html);
       if(post.tail.trim()) chunks.push(post.tail);
       i=post.last;
       continue;
@@ -94,11 +131,16 @@ async function convert(source, options, depth=0) {
 }
 
 export async function render(markdown, options={}) {
-  const $=load(await convert(markdown, options),null,false);
+  const maps=new Map();
+  const $=load(await convert(markdown, {...options,maps}),null,false);
   $('iframe,script,object,embed,audio,video').remove();
   $('img').each((_,el)=>{const src=$(el).attr('src')||'';if(!/^img\/[a-zA-Z0-9_.-]+$/.test(src)) $(el).replaceWith('<span class="blocked-image">[外部・不正画像は表示しません]</span>');});
   $('p').each((_,el)=>{const p=$(el);if(p.children('img').length===1&&p.children('em').length===1){const image=p.children('img').first(),caption=p.children('em').first();p.replaceWith('<figure>'+$.html(image)+'<figcaption>'+caption.html()+'</figcaption></figure>');}});
+  $('div[data-map-key]').each((_,el)=>{
+    const html=maps.get($(el).attr('data-map-key'));
+    if(html)$(el).replaceWith(html);
+  });
   const toc=[];
   $('h1,h2,h3,h4,h5,h6').each((i,el)=>{const id='section-'+(i+1);$(el).attr('id',id);toc.push({id,text:$(el).text(),level:Number(el.tagName[1])});});
-  return {html:$.html(),toc,hasXPosts:$('blockquote.twitter-tweet').length>0};
+  return {html:$.html(),toc,hasMaps:maps.size>0,hasXPosts:$('blockquote.twitter-tweet').length>0};
 }

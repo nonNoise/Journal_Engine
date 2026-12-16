@@ -35,3 +35,22 @@ test('official X embeds retain only safe text and validated permalinks',async()=
  assert.equal((await render('```html\n'+post+'\n```')).hasXPosts,false);
  assert.equal((await render(post.replace('x.com','x.com.example.org'))).hasXPosts,false);
 });
+
+test('Google Maps embeds use a fixed frame and leave code samples inert',async()=>{
+ const url='https://www.google.com/maps/embed?pb=!1m3!2d139.76!3d35.68!4m2';
+ const source=`<iframe\n src="${url}" width="600" height="380" style="border:0;" allowfullscreen="" loading="lazy" referrerpolicy="no-referrer-when-downgrade" onload="bad()" srcdoc="bad"></iframe>`;
+ for(const publish of [true,false]){
+  const result=await render('前文\n'+source+'\n\n'+source.replace(url,'https://maps.google.com/maps?q=Tokyo&amp;output=embed')+'\n後文',{publish});
+  assert.equal(result.hasMaps,true);
+  assert.equal(result.html.match(/<iframe /g).length,2);
+  assert.ok(result.html.includes(url));
+  assert.match(result.html,/width="100%" height="380"/);
+  assert.match(result.html,/query=35.68%2C139.76/);
+  assert.match(result.html,/後文/);
+  assert.doesNotMatch(result.html,/onload|bad\(|srcdoc/);
+ }
+ for(const other of ['https://www.google.com.example.org/maps/embed?pb=x','https://www.google.com/url?output=embed','javascript:alert(0)','https://www.google.com@evil.example/maps/embed?pb=x']){
+  assert.doesNotMatch((await render(source.replace(url,other))).html,/<iframe\b/i);
+ }
+ assert.equal((await render('```html\n'+source+'\n```')).hasMaps,false);
+});
