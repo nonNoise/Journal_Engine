@@ -210,7 +210,7 @@ def upload_github(config, files, credentials, progress):
                 return dict(message='指定ブランチを作成しました。ファイルは同じ内容です。',commit=head,url=f"https://github.com/{config['owner']}/{config['repo']}/commit/{head}")
             return dict(message='GitHubの内容は同じです。変更はありません。',commit=head,url=f"https://github.com/{config['owner']}/{config['repo']}/commit/{head}")
         new_tree=request('POST','/git/trees',json={'base_tree':base_tree,'tree':changes})['sha']
-        new_commit=request('POST','/git/commits',json={'message':'Update ArtifactNoise Journal','tree':new_tree,'parents':[head]})['sha']
+        new_commit=request('POST','/git/commits',json={'message':'Update Journal Engine','tree':new_tree,'parents':[head]})['sha']
         if create_branch:
             # Creating a ref fails safely if another writer created the branch first.
             request('POST','/git/refs',json={'ref':'refs/heads/'+config['branch'],'sha':new_commit})

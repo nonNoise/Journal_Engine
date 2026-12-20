@@ -196,7 +196,7 @@ action('settings',()=>{
   };
  }
  bindImage('footer-banner-file','setting-footer_banner',['footer-banner-browse','footer-banner-clear'],previewBanner,null,'バナー画像をコピーしました。「設定を保存」で反映します。');
- const previewLogo=()=>{$('logo-preview').innerHTML=$('setting-logo').value?`<img src="/static/branding/${encodeURIComponent($('setting-logo').value)}" alt="選択したロゴ">`:'<span class="brand-icon">AN</span>';};
+ const previewLogo=()=>{$('logo-preview').innerHTML=$('setting-logo').value?`<img src="/static/branding/${encodeURIComponent($('setting-logo').value)}" alt="選択したロゴ">`:'<span class="brand-icon">JE</span>';};
  previewLogo();
  action('logo-browse',()=>$('logo-file').click());
  action('logo-reset',()=>{$('setting-logo').value='';previewLogo();$('logo-status').textContent='保存するとAN表示に戻ります。';});
@@ -209,7 +209,7 @@ function applyConfig(){
  for(const key of ['intro_eyebrow','intro_title','intro_description']){const el=$(key.replace('_','-'));const text=config[key]??'';el.textContent=text;el.hidden=!text.trim();}
  document.querySelector('.wordmark>span:last-child').innerHTML=esc(config.company)+(config.subtitle?'<small>'+esc(config.subtitle)+'</small>':'');
  const icon=document.querySelector('.wordmark>.brand-icon');icon.classList.toggle('custom-logo',Boolean(config.logo));icon.replaceChildren();
- if(config.logo){const img=document.createElement('img');img.src='/static/branding/'+encodeURIComponent(config.logo);img.alt=config.company+' ロゴ';img.onerror=()=>{icon.classList.remove('custom-logo');icon.textContent='AN';};icon.append(img);}else icon.textContent='AN';
+ if(config.logo){const img=document.createElement('img');img.src='/static/branding/'+encodeURIComponent(config.logo);img.alt=config.company+' ロゴ';img.onerror=()=>{icon.classList.remove('custom-logo');icon.textContent='JE';};icon.append(img);}else icon.textContent='JE';
  document.documentElement.style.setProperty('--accent',config.accent);document.title=[config.company,config.subtitle].filter(Boolean).join(' ');
 }
 function setMode(mode){$('workbench').className='workbench '+mode;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));editor?.requestMeasure();}
@@ -249,7 +249,7 @@ function renderProfile(){
  if(panel.hidden){panel.replaceChildren();return;}
  const name=config.profile_name||config.author||'';
  const links=[['profile_github','GitHub'],['profile_x','X'],['profile_website','Webサイト'],['profile_rss','RSS']].filter(([k])=>/^https?:\/\//i.test(config[k]||''));
- panel.innerHTML=`<div class="profile-avatar">${config.profile_avatar?`<img src="/static/branding/${encodeURIComponent(config.profile_avatar)}" alt="${esc(name)}のプロフィール画像">`:`<span>${esc([...name].slice(0,2).join('')||'AN')}</span>`}</div><div class="profile-content"><h2>${esc(name)}</h2>${config.profile_bio?`<p class="profile-bio">${esc(config.profile_bio)}</p>`:''}<nav class="profile-links" aria-label="プロフィールリンク">${links.map(([k,l])=>`<a href="${esc(config[k])}" target="_blank" rel="noopener noreferrer">${l}</a>`).join('')}</nav></div>`;
+ panel.innerHTML=`<div class="profile-avatar">${config.profile_avatar?`<img src="/static/branding/${encodeURIComponent(config.profile_avatar)}" alt="${esc(name)}のプロフィール画像">`:`<span>${esc([...name].slice(0,2).join('')||'JE')}</span>`}</div><div class="profile-content"><h2>${esc(name)}</h2>${config.profile_bio?`<p class="profile-bio">${esc(config.profile_bio)}</p>`:''}<nav class="profile-links" aria-label="プロフィールリンク">${links.map(([k,l])=>`<a href="${esc(config[k])}" target="_blank" rel="noopener noreferrer">${l}</a>`).join('')}</nav></div>`;
 
 }
 function initProfileSettings(bindImage){

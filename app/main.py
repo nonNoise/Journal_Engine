@@ -22,7 +22,7 @@ async def lifespan(app):
     app.state.template_list = template_options()
     yield
 
-app = FastAPI(title='ArtifactNoise Engineering Journal', docs_url=None, redoc_url=None, lifespan=lifespan)
+app = FastAPI(title='Journal Engine', docs_url=None, redoc_url=None, lifespan=lifespan)
 TOKEN = secrets.token_urlsafe(32)
 SHUTDOWN_TOKEN = os.environ.get('AN_SHUTDOWN_TOKEN', secrets.token_urlsafe(32))
 INSTANCE_ID = os.environ.get('AN_INSTANCE_ID', secrets.token_hex(16))

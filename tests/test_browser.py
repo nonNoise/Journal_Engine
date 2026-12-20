@@ -89,7 +89,7 @@ def test_browser_create_edit_paste_save_export(tmp_path):
                 page.locator('#setting-subtitle').fill('技術開発ノート & 実験記録')
                 page.get_by_role('button',name='設定を保存',exact=True).click()
                 expect(page.locator('.wordmark .custom-logo img')).to_be_visible()
-                expect(page.locator('.wordmark')).to_contain_text('ArtifactNoise')
+                expect(page.locator('.wordmark')).to_contain_text('Example Lab')
                 expect(page.locator('.wordmark small')).to_have_text('技術開発ノート & 実験記録')
                 expect(page.locator('#import-manager + #upload-manager')).to_be_visible()
                 expect(page.locator('#list-screen button').filter(has_text='プロフィール')).to_have_count(0)
@@ -215,7 +215,7 @@ def test_browser_create_edit_paste_save_export(tmp_path):
                 static_context=browser.new_context()
                 static=static_context.new_page()
                 static.goto(exported.as_uri())
-                expect(static).to_have_title('SEO 日本語実験ノート | ArtifactNoise')
+                expect(static).to_have_title('SEO 日本語実験ノート | Example Lab')
                 expect(static.locator('section[lang=en]')).to_contain_text('Engineering notebook')
                 assert len(static.locator('script[type="application/ld+json"]').all()) == 1
                 expect(static.locator('.brand span')).to_have_text('技術開発ノート & 実験記録')

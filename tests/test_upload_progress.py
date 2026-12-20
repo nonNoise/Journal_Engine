@@ -51,7 +51,7 @@ initPublisher({api:async (path,options)=>{window.calls.push({path,options});if(p
         page.select_option('#publish-target','github')
         expect(page.locator('#publish-github-source')).to_be_visible()
         expect(page.locator('#publish-github')).to_be_hidden()
-        page.fill('#publish-github_source-url','git@github.com:ArtifactNoise/Kitagami_Blog.git')
+        page.fill('#publish-github_source-url','git@github.com:example-user/example-journal.git')
         expect(page.locator('#publish-github_source-transport')).to_have_value('ssh')
         page.click('#publish-prepare')
         expect(page.locator('#publish-ack')).to_be_visible()
@@ -61,5 +61,5 @@ initPublisher({api:async (path,options)=>{window.calls.push({path,options});if(p
         expect(page.locator('#modal-body')).to_contain_text('既存のSSH鍵')
         assert page.locator('#publish-token').count()==0
         assert payload['config']['github_source']['transport']=='ssh'
-        assert payload['config']['github_source']['url']=='git@github.com:ArtifactNoise/Kitagami_Blog.git'
+        assert payload['config']['github_source']['url']=='git@github.com:example-user/example-journal.git'
         browser.close()

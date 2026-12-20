@@ -79,7 +79,7 @@ def status():
     return 0
 
 def main(argv=None):
-    parser=argparse.ArgumentParser(description='ArtifactNoise Engineering Journal - Python launcher')
+    parser=argparse.ArgumentParser(description='Journal Engine - Python launcher')
     parser.add_argument('command',nargs='?',default='start',choices=('setup','start','stop','status','build','test','package','backup','restore'))
     parser.add_argument('--with-system-deps',action='store_true',help='Setup: install Linux browser system packages (may require sudo)')
     parser.add_argument('--repo',help='Backup/restore: OWNER/PRIVATE_REPOSITORY')

@@ -2,7 +2,7 @@
 
 [← README](../README.md) ・ [ドキュメント一覧](README.md)
 
-**ArtifactNoise Engineering Journal — ローカル技術日誌システム開発仕様書**（Version 1.0）
+**Journal Engine — ローカル技術日誌システム開発仕様書**（Version 1.0）
 
 > [!NOTE]
 > 開発当初の要求仕様です。現在の操作方法は [使い方ガイド](USAGE.md)、実装の範囲は [検証記録](ACCEPTANCE.md) を参照してください。
@@ -535,7 +535,7 @@ metadata.jsonの例：
   "id": "20261205-motor-test",
   "title": "モーター特性試験",
   "emoji": "⚙️",
-  "author": "ArtifactNoise",
+  "author": "Example Lab",
   "created_at": "2026-12-05T10:00:00+09:00",
   "updated_at": "2026-12-05T15:00:00+09:00",
   "category": "Motor",
@@ -544,7 +544,7 @@ metadata.jsonの例：
     "Measurement"
   ],
   "status": "draft",
-  "document_number": "AN-20261205-001",
+  "document_number": "JE-20261205-001",
   "revision": "1.0",
   "html_template": "zenn",
   "pdf_template": "technical-report"
@@ -900,7 +900,7 @@ API構成は実装に合わせて変更してよい。
 ## 25. ディレクトリ構成
 
 ``` text
-artifactnoise-journal/
+journal-engine/
   app/
     main.py
     config.py

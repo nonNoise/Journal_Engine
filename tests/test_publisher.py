@@ -355,11 +355,11 @@ def test_github_initialization_race_never_overwrites_readme(monkeypatch):
         tx.upload_github({'owner':'o','repo':'r','branch':'main','directory':''},{'article.md':b'new'},{'token':'secret'},lambda *args:None)
     assert len([r for r in calls if r.method!='GET'])==1
 
-@pytest.mark.parametrize('url',[ 'git@github.com:ArtifactNoise/Kitagami_Blog.git', 'git@github.com:ArtifactNoise/Kitagami_Blog', ' git@github.com:ArtifactNoise/Kitagami_Blog.git '])
+@pytest.mark.parametrize('url',[ 'git@github.com:example-user/example-journal.git', 'git@github.com:example-user/example-journal', ' git@github.com:example-user/example-journal.git '])
 def test_github_url_config_roundtrip(workspace,url):
     cfg=pub.save_config({'github_source':{'url':url}})
-    assert cfg['github_source']['owner']=='ArtifactNoise'
-    assert cfg['github_source']['repo']=='Kitagami_Blog'
+    assert cfg['github_source']['owner']=='example-user'
+    assert cfg['github_source']['repo']=='example-journal'
     assert cfg['github_source']['transport']=='ssh'
     assert pub.get_config()['github_source']==cfg['github_source']
     cleared=pub.save_config({'github_source':{'url':''}})

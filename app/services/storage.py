@@ -111,7 +111,7 @@ def create(title='無題の記事', template='journal'):
         (path / 'attachments').mkdir()
         meta = dict(schema_version=1, id=aid, title=title, emoji='📝', author=settings()['author'],
                     created_at=now(), updated_at=now(), category='', tags=[], status='draft',
-                    document_number='AN-' + aid, revision='1.0', pdf_template='technical-report',
+                    document_number='JE-' + aid, revision='1.0', pdf_template='technical-report',
                     html_template='zenn', public_attachments=[], publish_ai_details=False,
                     landscape=False, cover=False, abstract='', affiliation='')
         atomic(path / 'article.md', md)

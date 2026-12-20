@@ -41,7 +41,7 @@ def build(records,config):
     rss=ET.Element('rss',version='2.0');channel=ET.SubElement(rss,'channel')
     for k,v in [('title',config['company']),('link',base+'/'),('description',config.get('intro_description') or config['company'])]: ET.SubElement(channel,k).text=v
     atom=ET.Element('feed',xmlns='http://www.w3.org/2005/Atom')
-    ET.SubElement(atom,'title').text=config['company'];ET.SubElement(atom,'id').text=base+'/' if base else 'urn:artifactnoise:journal'
+    ET.SubElement(atom,'title').text=config['company'];ET.SubElement(atom,'id').text=base+'/' if base else 'urn:journal-engine:journal'
     if base: ET.SubElement(atom,'link',href=base+'/atom.xml',rel='self')
     def date(value):
         d=datetime.fromisoformat(value)
@@ -61,10 +61,10 @@ def build(records,config):
             child=ET.SubElement(image_node,'image:image');ET.SubElement(child,'image:loc').text=urljoin(url,img['src'])
         post=ET.SubElement(channel,'item')
         for k,v in [('title',title),('link',url),('description',description),('pubDate',format_datetime(date(seo['published_at']))),('category',r['category'])]: ET.SubElement(post,k).text=v
-        ET.SubElement(post,'guid',isPermaLink='false').text='urn:artifactnoise:'+r['id']
+        ET.SubElement(post,'guid',isPermaLink='false').text='urn:journal-engine:'+r['id']
         ET.SubElement(post,'{http://purl.org/dc/elements/1.1/}creator').text=seo.get('author','')
         entry=ET.SubElement(atom,'entry')
-        for k,v in [('id','urn:artifactnoise:'+r['id']),('title',title),('summary',description),('published',date(seo['published_at']).isoformat()),('updated',date(seo['modified_at']).isoformat())]: ET.SubElement(entry,k).text=v
+        for k,v in [('id','urn:journal-engine:'+r['id']),('title',title),('summary',description),('published',date(seo['published_at']).isoformat()),('updated',date(seo['modified_at']).isoformat())]: ET.SubElement(entry,k).text=v
         ET.SubElement(entry,'link',href=url)
         author=ET.SubElement(entry,'author');ET.SubElement(author,'name').text=seo.get('author','')
         if seo.get('ai_search')!='disallow': llms.append('- ['+title.replace('\n',' ')+']('+urljoin(url,'index.md')+'): '+description.replace('\n',' '))

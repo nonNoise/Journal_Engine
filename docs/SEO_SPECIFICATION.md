@@ -94,7 +94,7 @@ Google等の検索結果を想定したプレビューを表示する。
         content="width=device-width, initial-scale=1">
 
   <title>
-    Raspberry Pi CM4とEtherCATのジッタ実測 | ArtifactNoise
+    Raspberry Pi CM4とEtherCATのジッタ実測 | Example Lab
   </title>
 
   <meta name="description"
@@ -116,7 +116,7 @@ Google等の検索結果を想定したプレビューを表示する。
         content="EtherCATの実測データと評価結果">
 
   <meta property="og:site_name"
-        content="ArtifactNoise">
+        content="Example Lab">
 
   <meta property="og:image"
         content="https://example.com/journal/cm4-ethercat-jitter/ogp.png">
@@ -394,7 +394,7 @@ alt属性には画像の具体的な内容を記述する。
 - 技術カテゴリ
 - アイキャッチ画像
 - 公開日
-- ArtifactNoise Engineering Journal
+- サイト名（例：Example Lab Engineering Journal）
 
 日本語および英語タイトルに対応する。
 
@@ -813,7 +813,7 @@ services/
 
 ## 26. 最終実装指示
 
-既存のArtifactNoise Engineering Journal開発仕様書およびAI親和性対応仕様書に、本SEO仕様を統合すること。
+既存のJournal Engine開発仕様書およびAI親和性対応仕様書に、本SEO仕様を統合すること。
 
 SEO、GEO、機械可読性に必要な公開ファイルを、記事出力時に可能な限り自動生成する。
 

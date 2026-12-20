@@ -17,7 +17,7 @@ flowchart LR
 
 | 用途 | 公開範囲 | 登録するもの | 送り方 | 名前の例 |
 |---|:-:|---|---|---|
-| 📦 プログラム本体 | **Public** | ソース・設定例・文書・MIT ライセンス | Git または配布用ソース ZIP | `ArtifactNoise_Engineering_Journal` |
+| 📦 プログラム本体 | **Public** | ソース・設定例・文書・MIT ライセンス | Git または配布用ソース ZIP | `Journal_Engine` |
 | 📝 記事の原本 | **Private** | Markdown・記事メタデータ・画像・添付 | アプリの GitHub「原本」モード | `journal-articles` |
 | 🌐 公開 HTML の成果物 | **別の Private** | HTML・PDF・公開 Markdown/JSON・画像・サイトマップなど | アプリの GitHub「公開ファイル」モード | `journal-html` |
 

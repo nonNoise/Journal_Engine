@@ -2,7 +2,7 @@
 
 [← README](../README.md) ・ [ドキュメント一覧](README.md)
 
-Journal Engine（ArtifactNoise Engineering Journal）で記事を書き、HTML・PDF に出力し、公開するまでの操作をまとめたガイドです。
+Journal Engine で記事を書き、HTML・PDF に出力し、公開するまでの操作をまとめたガイドです。
 
 > [!NOTE]
 > 記事の編集・画像の貼り付け・HTML/PDF の出力は**オフラインで動きます**。外部 AI サービスは必要ありません。
@@ -369,7 +369,7 @@ python journal.py test    # テスト
 python journal.py package
 ```
 
-`dist/ArtifactNoise_Engineering_Journal-<バージョン>-source.zip` に、明示したソースファイルだけを格納します。
+`dist/Journal_Engine-<バージョン>-source.zip` に、明示したソースファイルだけを格納します。
 
 ### 開発者向けドキュメント
 

@@ -32,10 +32,10 @@ def main():
     dest=ROOT/'dist';dest.mkdir(exist_ok=True)
     version=json.loads((ROOT/'package.json').read_text('utf-8'))['version']
     if not all(c.isdigit() or c=='.' for c in version): raise RuntimeError('Invalid release version')
-    output=dest/f'ArtifactNoise_Engineering_Journal-{version}-source.zip'
+    output=dest/f'Journal_Engine-{version}-source.zip'
     with zipfile.ZipFile(output,'w',compression=zipfile.ZIP_DEFLATED) as archive:
         for file in files:
-            archive.write(file,'ArtifactNoise_Engineering_Journal/'+file.relative_to(ROOT).as_posix())
+            archive.write(file,'Journal_Engine/'+file.relative_to(ROOT).as_posix())
     print(json.dumps(dict(archive=str(output),files=len(files),bytes=output.stat().st_size),ensure_ascii=False))
 
 if __name__=='__main__': main()
