@@ -1,89 +1,214 @@
-# SEO・GEO・検索発見性の実装と使い方
+# 🔍 SEO・公開設定ガイド
 
-更新: 2026-12-06。要求原文は [SEO_SPECIFICATION.md](SEO_SPECIFICATION.md)。初期必須項目と主な推奨項目を既存の静的出力に統合しました。検索登録・順位・AIでの引用・リッチリザルト表示を保証するものではありません。
+[← README](../README.md) ・ [ドキュメント一覧](README.md)
 
-## 基本操作
+検索エンジンや AI 検索に記事を見つけてもらいやすくするための設定と、その仕組みをまとめています。
 
-1. 共通の「設定」で公開先ベースURLをHTTPSで設定します。例: `https://example.com/journal`。ここがSSHの送信先フォルダー、に対応します。GitHubへの保存は別の非公開リポジトリに行い、Web公開工程とは分けます。
-2. 記事編集画面の「SEO・公開設定」を開きます。SEOタイトル・説明は空欄でも記事から補います。「自動生成値を入力して編集」で修正できます。検索結果風プレビューは参考表示です。
-3. 必要に応じてSlug、英語概要、著者、ライセンス、画像の説明、技術キーワードを設定し、「保存して診断」でOK / Warning / Errorを確認します。
-4. 記事を「公開」状態にし、HTMLまたは一括出力します。出力済みファイルは自動で再出力されません。編集後は再出力してください。
-5. 「アップロード」で対象を確認して送信します。編集後の古い出力、下書きの記事・一覧は公開送信を拒否します。原本バックアップモードは別扱いです。
+> [!NOTE]
+> 更新：2026-12-06。要求仕様の原文は [SEO 追加仕様](SEO_SPECIFICATION.md) にあります。初期必須の項目と主な推奨項目を、静的出力に組み込みました。
+> **検索への登録・順位・AI での引用・リッチリザルトの表示を保証するものではありません。**
 
-下書きのHTML/PDFはローカル確認用に出力でき、HTMLにはnoindexを付けます。検索用索引・サイトマップ・公開アップロードから除外します。`export/`全体を手作業でコピーするとローカル確認用出力も含まれます。公開には対象を検査するアップロード機能を使用してください。noindex・robots.txtは機密保護やアクセス制限ではありません。
+## 目次
 
-## 成果物とURL
+- [基本の流れ](#-基本の流れ)
+- [出力されるファイルと URL](#-出力されるファイルと-url)
+- [画像・英語・データセット](#-画像英語データセット)
+- [AI 検索への方針と公開フィルター](#-ai-検索への方針と公開フィルター)
+- [診断・公開確認・所有権確認](#-診断公開確認所有権確認)
+- [Lighthouse と表示速度](#-lighthouse-と表示速度)
+- [まだ含めていない機能](#-まだ含めていない機能)
 
-ローカル保存先は従来どおり `export/<記事ID>/`。管理IDと公開URLを分離し、送信時に `<Slug>/` へ配置します。Slug未指定時は記事IDです。例: `ethercat/cm4-jitter` → `<公開先ベースURL>/ethercat/cm4-jitter/`。タイトル変更ではSlugは変わりません。Slugは英小文字・数字・ハイフンと階層区切りの `/` に対応し、公開パスの重複は拒否します。
+---
 
-| 記事ごとのファイル | 内容 |
+## 🚦 基本の流れ
+
+1. **公開先ベース URL を設定する** — 「設定」で HTTPS の URL を指定します（例：`https://example.com/journal`）。これが SSH の送信先フォルダーに対応します。
+2. **SEO 情報を確認する** — 記事の「SEO・公開設定」を開きます。SEO タイトル・説明は空欄でも記事の内容から補われ、「自動生成値を入力して編集」で手直しできます。検索結果風のプレビューは参考表示です。
+3. **必要な項目を入力して診断する** — Slug・英語概要・著者・ライセンス・画像の説明・技術キーワードなどを設定し、「保存して診断」で OK / Warning / Error を確認します。
+4. **公開して出力する** — 記事を「公開」にして、HTML 出力または一括出力します。
+5. **送信する** — 「アップロード」で対象を確認して送信します。
+
+> [!IMPORTANT]
+> 出力済みのファイルは自動では作り直されません。**記事を編集したら出力し直してください。** 編集後の古い出力や、下書きの記事・一覧は、公開用の送信を拒否されます（原本バックアップは別扱い）。
+
+### 下書きの扱い
+
+- 下書きもローカル確認用に HTML/PDF を出力でき、HTML には `noindex` が付きます。
+- 検索用の索引・サイトマップ・公開用の送信からは除外されます。
+
+> [!WARNING]
+> `export/` を丸ごと手作業でコピーすると、ローカル確認用の出力まで含まれてしまいます。公開には、対象を検査するアップロード機能を使ってください。`noindex` や `robots.txt` は機密の保護やアクセス制限にはなりません。
+
+GitHub への保存は、Web 公開とは別の非公開リポジトリに行います。→ [3 リポジトリの運用](GITHUB_REPOSITORIES.md)
+
+---
+
+## 📂 出力されるファイルと URL
+
+### URL の決まり方
+
+ローカルでは `export/<記事ID>/` に保存し、送信時に `<Slug>/` へ配置します。管理用の ID と公開 URL は別物です。
+
+| 例 | 値 |
 |---|---|
-| index.html | メタ情報、静的本文、英語概要、参考資料、関連記事、JSON-LD |
-| index.md | 公開本文から作るMarkdown。表・図・MathML/SVGは必要に応じHTMLを併用 |
-| article.json | 公開メタデータ、本文HTML・テキスト、構造化データ、Revisionハッシュ |
-| article.pdf | PDF出力を選択した場合。同じRevisionから生成 |
-| citation.bib | BibTeXの引用情報 |
-| ogp.png / favicon.png | 1200×630のOGP画像とアイコン |
-| public-metadata.json / manifest.json | 公開スナップショットと生成Revision |
+| Slug | `ethercat/cm4-jitter` |
+| 公開 URL | `<公開先ベース URL>/ethercat/cm4-jitter/` |
 
-共通出力は `sitemap.xml`、`sitemap-images.xml`、`rss.xml`、`atom.xml`、`llms.txt`、`articles.json`、`articles.jsonl`。出力済み公開記事の情報を使い、削除・下書き・noindexの記事を除外します。サイトマップ・フィードには公開URLが必要です。本文を再出力せずに出力済み記事のlastmodを変更しません。同一内容の再保存でも更新日時を増やしません。
+- Slug を指定しない場合は記事 ID が使われます。
+- タイトルを変えても Slug は変わりません。
+- 使える文字は英小文字・数字・ハイフンと、階層を区切る `/` です。公開パスが重複する場合は拒否されます。
 
-送信時は選択した記事だけで共通ファイルを生成します。他の記事も索引に残す場合は、それらも選択してください。リモートの余分なファイルは削除しません。削除・非公開化・URL変更後の旧ファイルの取り下げはサーバー側で必要です。
+### 記事ごとのファイル
 
-明示Canonicalは通常空欄で構いません。指定してもファイルの配置先やホストは変えないため、実際の配置先と一致させてください。公開URLの変更時は警告し、再出力時に `reports/<記事ID>/redirects.example.txt` へApache向け301設定候補を出します。既存サーバー設定は変更しません。
+| ファイル | 内容 |
+|---|---|
+| `index.html` | メタ情報・静的な本文・英語概要・参考資料・関連記事・JSON-LD |
+| `index.md` | 公開本文から作る Markdown（表・図・MathML/SVG は必要に応じて HTML を併用） |
+| `article.json` | 公開メタデータ・本文の HTML とテキスト・構造化データ・Revision ハッシュ |
+| `article.pdf` | PDF 出力を選んだ場合。同じ Revision から生成 |
+| `citation.bib` | BibTeX 形式の引用情報 |
+| `ogp.png` / `favicon.png` | 1200×630 の OGP 画像とアイコン |
+| `public-metadata.json` / `manifest.json` | 公開スナップショットと生成した Revision |
 
-記事一覧はローカルではIDへのリンク、送信時にはSlugへのリンクを使います。PDFリンクには正規URLを使用します。関連記事はカテゴリ・タグ・製品型番・技術分野・シリーズの共通性がある出力済み公開記事から最大5件選択します。新しい記事への関連リンクを古い記事側へ反映するには再出力が必要です。
+### サイト共通のファイル
 
-## 画像・英語・Dataset
+`sitemap.xml`・`sitemap-images.xml`・`rss.xml`・`atom.xml`・`llms.txt`・`articles.json`・`articles.jsonl`
 
-画像のalt、日英キャプション、公開用画像名、対象製品・技術、著作権、ライセンスを設定できます。装飾画像は明示して空altにできます。幅・高さ、遅延読み込み、主要画像の優先読み込みに対応します。任意の可逆WebP生成では必要に応じて480/960px版とsrcsetも生成します。原本の名前・内容は変更しません。OGPはロゴ・タイトル・カテゴリ・日付・アイキャッチから自動生成するか、独自画像を指定できます。
+- 出力済みの公開記事から作り、削除・下書き・`noindex` の記事は除外します。
+- サイトマップとフィードには公開 URL の設定が必要です。
+- 本文を出力し直さない限り、記事の `lastmod` は変わりません。同じ内容で保存し直しても更新日時は増えません。
 
-データセットは添付を選択し、別途「画像・添付」で公開対象にしてください。名称、説明、作成者、ライセンス、日付、変数、単位、計測条件、期間、形式を設定できます。本文の説明・リンクとDataset / DataDownloadを同時生成し、非公開添付の指定は出力エラーになります。
+> [!NOTE]
+> 送信時は、**選んだ記事だけ**で共通ファイルを作ります。ほかの記事も索引に残したいときは、それらも選んでください。サーバー上の余分なファイルは削除しないので、削除・非公開化・URL 変更をした記事の古いファイルは、サーバー側で取り下げてください。
 
-英語タイトル・概要・Key Findingsは入力したものを表示します。自動翻訳や架空の測定結果は作りません。記事言語ja/enを設定できますが、対訳ページ管理と相互hreflangは未実装です。存在しない翻訳ページのhreflangは出しません。
+<details>
+<summary><b>Canonical・リダイレクト・関連記事について</b></summary>
 
-JSON-LDはArticle / BlogPosting / TechArticle、Person、Organization、BreadcrumbList、ImageObject、指定した公開ソースコードのSoftwareSourceCodeに対応します。技術キーワードは本文・記事タイトル中に見つかるものだけ採用し、表記揺れは自動一致しない場合があります。[GoogleのDataset資料](https://developers.google.com/search/docs/appearance/structured-data/dataset)と[Article資料](https://developers.google.com/search/docs/appearance/structured-data/article)を参考に実装しました。
+- **Canonical：** 通常は空欄で構いません。指定してもファイルの配置先やホストは変わらないので、実際の配置先と一致させてください。
+- **URL の変更：** 公開 URL を変えると警告し、出力し直すときに `reports/<記事ID>/redirects.example.txt` へ Apache 用の 301 設定の候補を出します。サーバーの設定は変更しません。
+- **記事一覧のリンク：** ローカルでは ID、送信時は Slug へのリンクになります。PDF へのリンクには正規の URL を使います。
+- **関連記事：** カテゴリ・タグ・製品型番・技術分野・シリーズが共通する出力済み公開記事から、最大 5 件を選びます。新しい記事への関連リンクを古い記事に反映するには、古い記事も出力し直してください。
 
-## AI方針・公開フィルター
+</details>
 
-公開Markdown・JSONは原本のコピーではなくHTMLと同じ公開済み本文から作ります。非公開添付のリンクを無効化し、ファイルを含めません。AIプロンプト・参照URLは既存の公開許可設定に従い、AI由来・未検証・実測等のラベルは維持します。
+---
 
-AI検索と学習の方針は `reports/<記事ID>/robots.example.txt` に反映します。OAI-SearchBotは検索、GPTBotは学習に対応させます。この分離は[OpenAIのクローラー公式資料](https://developers.openai.com/api/docs/bots)に基づきます。候補を確認し、オリジンのルートにある既存robots.txtへ手動で統合してください。既存robots.txtは上書きも自動送信もしません。すべてのAIサービスを独立制御できる設定ではありません。
+## 📷 画像・英語・データセット
 
-`llms.txt`は公開記事への補助的な索引で、対応サービスや効果は保証しません。GoogleのAI検索でも基本的な検索最適化が基礎になります。[GoogleのAI機能向けガイド](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide)
+### 画像
 
-## 診断・公開確認・所有権確認
+画像ごとに alt、日本語・英語のキャプション、公開用の画像名、対象の製品・技術、著作権、ライセンスを設定できます。
 
-診断はタイトル・説明・URL・重複・見出し・画像説明/容量・ローカル参照・公開状態・内部リンク・Dataset等を確認します。重大なエラーでは出力を確定せず、以前の出力を維持します。外部リンクの到達性、内容の真偽、検索サービスのリッチリザルト適格性まではオフライン診断で判定しません。独自の順位スコアは付けません。
+- 装飾用の画像は、明示的に空の alt にできます。
+- 幅・高さ、遅延読み込み、主要画像の優先読み込みに対応します。
+- 任意で可逆 WebP を生成でき、必要に応じて 480/960 px 版と `srcset` も作ります。原本の名前と内容は変わりません。
+- OGP 画像は、ロゴ・タイトル・カテゴリ・日付・アイキャッチから自動で作るか、独自の画像を指定できます。
 
-診断は `reports/<記事ID>/seo-report.json` / `seo-report.html`、HTTPヘッダー候補は `headers.example.txt` です。公開フォルダー・アップロードには含めません。
+### データセット（Dataset）
 
-「出力済み記事の公開URLを確認」は押したときだけ通信します。HTTPS、HTTP状態、Canonical、robots、X-Robots-Tag、本文、JSON-LD、画像/PDF/Markdown/JSON、サイトマップを確認して `link-check.json` に保存します。同一オリジンのリンク最大30件、HTML等は4MB、各要求15秒が上限で、リダイレクトは自動追跡しません。検索登録状態は「未確認」として公開確認と区別します。
+1. 「画像・添付」で、データセットにする添付を **公開対象** にします。
+2. SEO 設定でその添付を選び、名称・説明・作成者・ライセンス・日付・変数・単位・計測条件・期間・形式を入力します。
 
-Google/Bingの所有権確認メタタグのcontent値を設定できます。確認ファイルは「技術情報・画像・データ」タブで生成・保存できます。保存先は `reports/site/`。管理画面が指定する公開先へ手動配置してください。確認識別子は公開情報で、API認証情報の保存機能ではありません。
+本文の説明・リンクと、構造化データ（Dataset / DataDownload）が同時に作られます。非公開の添付を指定すると出力エラーになります。
 
-## Lighthouse・性能
+### 英語の情報
 
-数式・Mermaidは生成時にローカルChromiumで描画し、公開ページから実行用JavaScriptを除外します。CSS・フォント・画像はローカル配信でCDNに依存しません。
+英語のタイトル・概要・Key Findings は、**入力したものをそのまま**表示します。自動翻訳や、架空の測定結果を作ることはありません。
 
-任意の評価ツールは本体と分離しています。Node 22.19以降とChromeが必要です。
+- 記事の言語（ja / en）を設定できます。
+- 対訳ページの管理と相互 `hreflang` は未実装です。存在しない翻訳ページの `hreflang` は出力しません。
+
+### 構造化データ（JSON-LD）
+
+Article / BlogPosting / TechArticle、Person、Organization、BreadcrumbList、ImageObject、公開ソースコードを指定した場合の SoftwareSourceCode に対応します。技術キーワードは、本文と記事タイトルに実際に出てくるものだけを採用します（表記揺れは一致しない場合があります）。
+
+参考：Google の [Dataset](https://developers.google.com/search/docs/appearance/structured-data/dataset)／[Article](https://developers.google.com/search/docs/appearance/structured-data/article) の資料
+
+---
+
+## 🤖 AI 検索への方針と公開フィルター
+
+公開用の Markdown・JSON は、原本のコピーではなく、**HTML と同じ公開済みの本文**から作ります。
+
+- 非公開の添付へのリンクは無効化し、ファイル自体も含めません。
+- AI プロンプト・参照 URL は、既存の公開許可設定に従います。
+- 「AI 由来」「未検証」「実測」などのラベルはそのまま残します。
+
+### robots.txt の候補
+
+AI 検索・学習への方針は、`reports/<記事ID>/robots.example.txt` に候補として出力します。OAI-SearchBot は検索、GPTBot は学習に対応させています（[OpenAI のクローラー資料](https://developers.openai.com/api/docs/bots) に基づく）。
+
+> [!IMPORTANT]
+> 候補を確認して、サイトのルートにある既存の `robots.txt` に**手動で**統合してください。既存の `robots.txt` を上書きしたり、自動で送信したりはしません。すべての AI サービスを個別に制御できるわけではありません。
+
+`llms.txt` は公開記事への補助的な索引です。対応するサービスや効果は保証されません。Google の AI 検索でも、基本的な検索最適化が土台になります（[Google の AI 機能向けガイド](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide)）。
+
+---
+
+## 🩺 診断・公開確認・所有権確認
+
+### SEO 診断
+
+タイトル・説明・URL・重複・見出し・画像の説明と容量・ローカル参照・公開状態・内部リンク・Dataset などを確認します。
+
+- 重大なエラーがあると出力を確定せず、以前の出力を残します。
+- 外部リンクの到達性、内容の真偽、リッチリザルトの適格性までは、オフラインの診断では判定しません。独自の順位スコアも付けません。
+
+| 出力 | 場所 |
+|---|---|
+| 診断結果 | `reports/<記事ID>/seo-report.json` / `seo-report.html` |
+| HTTP ヘッダーの候補 | `reports/<記事ID>/headers.example.txt` |
+
+これらは公開フォルダーや送信には含まれません。
+
+### 公開 URL の確認
+
+「出力済み記事の公開 URL を確認」は、**ボタンを押したときだけ**通信します。HTTPS・HTTP ステータス・Canonical・robots・X-Robots-Tag・本文・JSON-LD・画像/PDF/Markdown/JSON・サイトマップを確かめて、`link-check.json` に保存します。
+
+| 制限 | 値 |
+|---|---|
+| 確認する同一オリジンのリンク | 最大 30 件 |
+| HTML などのサイズ | 4 MB まで |
+| 1 リクエストのタイムアウト | 15 秒 |
+| リダイレクト | 自動では追跡しない |
+
+検索エンジンへの登録状態は「未確認」として、公開確認とは区別します。
+
+### 所有権の確認（Google / Bing）
+
+- 所有権確認用のメタタグの `content` 値を設定できます。
+- 確認ファイルは「技術情報・画像・データ」タブで作成・保存でき、`reports/site/` に保存されます。管理画面が指定する公開先に手動で置いてください。
+- 確認用の識別子は公開情報です。API の認証情報を保存する機能ではありません。
+
+---
+
+## ⚡ Lighthouse と表示速度
+
+数式と Mermaid は出力時にローカルの Chromium で描画し、公開ページから実行用の JavaScript を外しています。CSS・フォント・画像はローカルから配信し、CDN に依存しません。
+
+### Lighthouse で評価する（任意）
+
+評価ツールは本体とは分けています。Node 22.19 以降と Chrome が必要です。
 
 ```powershell
 npm ci --prefix scripts/lighthouse
 node scripts/lighthouse.mjs https://example.com/journal/article/ 記事ID
 ```
 
-必要なら `CHROME_PATH` 環境変数でChromeの実行ファイルを指定します。結果は `reports/<記事ID>/lighthouse-report.html` / `.json`。ローカルHTTP試験にも対応します。評価は指定URLへアクセスする操作で、オフライン編集・出力の必須条件にはしません。Lighthouseは[GoogleChrome公式プロジェクト](https://github.com/GoogleChrome/lighthouse)のApache-2.0ツールで、依存は専用lockfileに固定しています。
+- 必要なら環境変数 `CHROME_PATH` で Chrome の場所を指定します。
+- 結果は `reports/<記事ID>/lighthouse-report.html` / `.json` に保存されます。ローカルの HTTP での試験にも対応します。
+- 指定した URL にアクセスする操作なので、オフラインでの編集・出力には必要ありません。
+- Lighthouse は [GoogleChrome 公式プロジェクト](https://github.com/GoogleChrome/lighthouse) の Apache-2.0 のツールで、依存は専用の lockfile で固定しています。
 
-ローカル試験でレポート生成を確認しました。公開環境でLCP 2.5秒以下・INP 200ms以下・CLS 0.1以下を達成したとは判断しません。通常のナビゲーション試験だけで実利用時のINPも確定しません。
+> [!NOTE]
+> ローカルの試験でレポートが作られることは確認済みです。ただし、公開環境で LCP 2.5 秒以下・INP 200 ms 以下・CLS 0.1 以下を達成したとは判断していません。通常のナビゲーション試験だけでは、実際の利用時の INP は確定しません。
 
-## 今回含めていない拡張
+---
 
-- Priority BのIndexNow送信・再試行・重複通知管理、Search Console/Bing API、検索流入分析。
-- 対訳ページと相互hreflang、機械翻訳、カテゴリ別フィード、明示的なシリーズ前回/次回ナビ。
-- サーバー設定の自動変更、旧URLファイルの自動削除、Google Indexing APIの使用。
+## 🚧 まだ含めていない機能
 
-画像サイトマップと記事索引用JSONLは今回含めています。JSONLは記事索引であり、計測添付を自動でデータセットへ変換するものではありません。
+- Priority B の IndexNow 送信・再試行・重複通知の管理、Search Console / Bing の API、検索流入の分析
+- 対訳ページと相互 `hreflang`、機械翻訳、カテゴリ別のフィード、シリーズの前回／次回ナビ
+- サーバー設定の自動変更、古い URL のファイルの自動削除、Google Indexing API の利用
 
-
-GitHubはプログラム本体（Public）・記事原本（Private）・HTML成果物（別のPrivate）に分離します。詳細は [GITHUB_REPOSITORIES.md](GITHUB_REPOSITORIES.md) を参照してください。
+画像サイトマップと記事索引用の JSONL は含めています。JSONL は記事の索引で、計測データの添付を自動でデータセットに変換するものではありません。
